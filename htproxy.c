@@ -9,6 +9,7 @@
 #define BACKLOG 10
 #define HOST_LEN 128
 #define SERVER_PORT "80"
+#define MAX_BUFFER_SIZE 8192
 
 int create_listening_socket(char* port);
 int create_client_socket(char* host, char* port);
@@ -48,11 +49,15 @@ int main(int argc, char** argv) {
       //Print the request tail
       int lastline_idx = find_lastline_index(request_buffer, request_len);
       printf("Request tail ");
+      fflush(stdout);
       for(int i = lastline_idx; i < request_len - 4; i++) {
          printf("%c", request_buffer[i]);
+         fflush(stdout);
       }
       printf("\r\n");
+      fflush(stdout);
 
+      request_buffer[request_len] = '\0';
       char host[HOST_LEN];
       char* line = request_buffer;
       char* end_of_headers = strstr(request_buffer, "\r\n\r\n");
@@ -80,8 +85,8 @@ int main(int argc, char** argv) {
       write(server_sockfd, request_buffer, request_len);
       int uri_index = 0;
       char uri[HOST_LEN];
-      int uri_len = 0
-      for(i = 0; i < request_len; i++) {
+      int uri_len = 0;
+      for(int i = 0; i < request_len; i++) {
          if(request_buffer[i] == ' ') {
             uri_index = i + 1;
             break;
@@ -96,18 +101,31 @@ int main(int argc, char** argv) {
             break;
          }
       }
-      printf("GETing %s %s\r\n", host, uri)
+      printf("GETing %s %s\r\n", host, uri);
+      fflush(stdout);
 
+      char response_buffeer[MAX_BUFFER_SIZE];
+      int response_len = 0;
+      char content_len[HOST_LEN];
       while(read(server_sockfd, &c, sizeof(c))) {
          write(sockfd, &c, sizeof(c));
+         response_buffeer[response_len] = c;
+         response_len++;
+         response_buffeer[response_len] = '\0'
+         if(response_len >= 2 && response_buffeer[response_len - 1] == '\n'
+         && response_buffeer[response_len - 2] == '\r') {
+            if(strncasecmp(response_buffeer, "Content-Length: ", 16) == 0) {
+               for(int i = 16;response_buffeer[i] != '\r';i++) {
+                  content_len[i] = response_buffeer[i];
+                  content_len[i+1] = '\0';
+               }
+            }
+            response_len = 0;
+            memset(response_buffeer, '\0', sizeof(response_buffeer));
+            }
       }
 
-
-
    }
-
-
-
     return 0;
 }
 
@@ -158,7 +176,7 @@ int create_listening_socket(char* port) {
 
    }
 
-   if (p == NULL) {
+   if (rp == NULL) {
       fprintf(stderr, "Failed to bind socket\n");
       exit(EXIT_FAILURE);
    }
@@ -171,7 +189,8 @@ int create_listening_socket(char* port) {
    return sockfd;
  }
 
- int create_client_socket(char* host, char* port) {
+
+int create_client_socket(char* host, char* port) {
    int sockfd, s;
    struct addrinfo hints, *servinfo, *rp;
 
@@ -205,5 +224,4 @@ int create_listening_socket(char* port) {
    }
    freeaddrinfo(servinfo);
    return sockfd;
-
  }
