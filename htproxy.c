@@ -111,7 +111,7 @@ int main(int argc, char** argv) {
          write(sockfd, &c, sizeof(c));
          response_buffeer[response_len] = c;
          response_len++;
-         response_buffeer[response_len] = '\0'
+         response_buffeer[response_len] = '\0';
          if(response_len >= 2 && response_buffeer[response_len - 1] == '\n'
          && response_buffeer[response_len - 2] == '\r') {
             if(strncasecmp(response_buffeer, "Content-Length: ", 16) == 0) {
