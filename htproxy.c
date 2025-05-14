@@ -97,10 +97,10 @@ int main(int argc, char** argv) {
             uri[uri_len] = request_buffer[i];
             uri_len++;
          } else {
-            uri[uri_len] = '\0';
             break;
          }
       }
+      uri[uri_index] = '\0';
       printf("GETing %s %s\r\n", host, uri);
       fflush(stdout);
 
