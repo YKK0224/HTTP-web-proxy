@@ -73,25 +73,29 @@ int main(int argc, char** argv) {
             while (*val == ' ' && val < next_line){
                val++;
             }
-            size_t copylen = next_line - val;
-            memcpy(host, val, copylen);
-            host[copylen] = '\0';
+            size_t copy_len = next_line - val;
+            memcpy(host, val, copy_len);
+            host[copy_len] = '\0';
             break;
          }
          line = next_line + 2;
       }
 
       char host_clean[HOST_LEN];
-
+      char* host_ptr = host;
       size_t h_len = strlen(host);
 
       if (h_len >= 2 && host[0] == '[' && host[h_len-1] == ']') {
-         size_t inner = h_len - 2;
+         size_t inner = h_len - 1;
+         if(inner >= h_len) {
+            inner = h_len - 1;
+         }
          memcpy(host_clean, host + 1, inner);
          host_clean[inner] = '\0';
+         host_ptr = host_clean;
       }
 
-      int server_sockfd = create_client_socket(host_clean, SERVER_PORT);
+      int server_sockfd = create_client_socket(host_ptr, SERVER_PORT);
       write(server_sockfd, request_buffer, request_len);
 
       int uri_index = 0;
