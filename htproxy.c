@@ -23,7 +23,7 @@ int main(int argc, char** argv) {
       struct sockaddr_storage client_addr;
       socklen_t addr_size = sizeof(client_addr);
       int sockfd = accept(listening_sockfd, (struct sockaddr *)&client_addr, &addr_size);
-      printf("Accepted\r\n");
+      printf("Accepted\n");
       fflush(stdout);
 
       char request_buffer[1024];
@@ -54,7 +54,7 @@ int main(int argc, char** argv) {
          printf("%c", request_buffer[i]);
          fflush(stdout);
       }
-      printf("\r\n");
+      printf("\n");
       fflush(stdout);
 
       request_buffer[request_len] = '\0';
@@ -101,7 +101,7 @@ int main(int argc, char** argv) {
          }
          uri[uri_len] = '\0';
       }
-      printf("GETing %s %s\r\n", host, uri);
+      printf("GETing %s %s\n", host, uri);
       fflush(stdout);
 
       char header[MAX_HEADER_SIZE];
