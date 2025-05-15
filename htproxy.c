@@ -23,7 +23,7 @@ int main(int argc, char** argv) {
       struct sockaddr_storage client_addr;
       socklen_t addr_size = sizeof(client_addr);
       int sockfd = accept(listening_sockfd, (struct sockaddr *)&client_addr, &addr_size);
-      printf("Accepted\n");
+      printf("Accepted\r\n");
       fflush(stdout);
 
       char request_buffer[1024];
@@ -54,7 +54,7 @@ int main(int argc, char** argv) {
          printf("%c", request_buffer[i]);
          fflush(stdout);
       }
-      printf("\n");
+      printf("\r\n");
       fflush(stdout);
 
       request_buffer[request_len] = '\0';
@@ -101,7 +101,7 @@ int main(int argc, char** argv) {
          }
          uri[uri_len] = '\0';
       }
-      printf("GETing %s %s\n", host, uri);
+      printf("GETting %s %s\r\n", host, uri);
       fflush(stdout);
 
       char header[MAX_HEADER_SIZE];
@@ -146,34 +146,31 @@ int main(int argc, char** argv) {
       if (content_len < 0) {
          fprintf(stderr, "No Content-Length header\n");
       } else {
-         printf("Response body length %ld\n", content_len);
+         printf("Response body length %ld\r\n", content_len);
          fflush(stdout);
       }
       write(sockfd, header, header_len);
       char buf[4096];
       long remaining = content_len;
       while (remaining > 0) {
-      ssize_t to_read;
-      if (remaining < (long)sizeof(buf)) {
-         to_read = remaining;
-      } else {
-         to_read = sizeof(buf);
-      }
+         ssize_t to_read;
+         if (remaining < (long)sizeof(buf)) {
+            to_read = remaining;
+         } else {
+            to_read = sizeof(buf);
+         }
 
-      n = read(server_sockfd, buf, to_read);
-      if (n <= 0) {
-         perror("read body");
-         break;
-      }
-      write(sockfd, buf, n);
-      remaining -= n;
+         n = read(server_sockfd, buf, to_read);
+         if (n <= 0) {
+            perror("read body");
+            break;
+         }
+         write(sockfd, buf, n);
+         remaining -= n;
       }
    }
     return 0;
 }
-
-
-
 
 
 
