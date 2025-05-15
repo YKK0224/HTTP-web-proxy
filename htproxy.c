@@ -83,6 +83,40 @@ int main(int argc, char** argv) {
 
       int server_sockfd = create_client_socket(host, SERVER_PORT);
       write(server_sockfd, request_buffer, request_len);
+
+      long body_len = 0;
+      char *hdr_end = strstr(request_buffer, "\r\n\r\n");
+      if(hdr_end) {
+         char *p = request_buffer;
+         while(p < hdr_end) {
+            char *eol = strstr(p, "\r\n");
+            if(eol == NULL) {
+               break;
+            }
+            if((size_t)(eol - p) >= 16 && strncasecmp(p, "Content-Length: ", 15) == 0) {
+               char *val = p + 16;
+               body_len = strtol(val, NULL, 10);
+               break;
+            }
+            p = eol + 2;
+         }
+      }
+
+      if (body_len > 0) {
+        char buf[4096];
+        long remaining = body_len;
+        while (remaining > 0) {
+            ssize_t m = read(sockfd, buf, remaining < (long)sizeof(buf) ? remaining: sizeof(buf));
+            if (m <= 0) {
+                perror("read request body");
+                break;
+            }
+            write(server_sockfd, buf, m);
+            remaining -= m;
+        }
+    }
+
+
       int uri_index = 0;
       char uri[HOST_LEN];
       int uri_len = 0;
