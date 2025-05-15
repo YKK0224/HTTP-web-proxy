@@ -7,7 +7,7 @@
 #include <sys/socket.h>     
 #include <netinet/in.h>
 #define BACKLOG 10
-#define HOST_LEN 128
+#define HOST_LEN 255
 #define SERVER_PORT "80"
 #define MAX_HEADER_SIZE 8192
 

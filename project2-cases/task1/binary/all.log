@@ -1,4 +1,4 @@
 Accepted
 Request tail Proxy-Connection: Keep-Alive
-GETting localhost http://localhost/gen/10000
+GETting [::1] http://[::1]/gen/10000
 Response body length 10000

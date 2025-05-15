@@ -1,7 +1,7 @@
 0.00 X start 8080
 0.00 X log empty.log
 
-0.00 X curl --proxy http://[::1]:8080 http://[::1]
+0.00 X curl --proxy http://localhost:8080 http://unimelb-comp30023-2025.cloud.edu.au
 0.00 X wait-continue 0
 
 0.20 0 log_accept all.log

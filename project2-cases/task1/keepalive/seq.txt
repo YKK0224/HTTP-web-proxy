@@ -1,6 +1,6 @@
 0.00 X start 8080
 
-0.00 X curl --proxy http://[::1]:8080 http://[::1] --header "Connection: Keep-Alive" --header "Keep-Alive: timeout=60"
+0.00 X curl --proxy http://localhost:8080 http://unimelb-comp30023-2025.cloud.edu.au --header "Connection: Keep-Alive" --header "Keep-Alive: timeout=60"
 0.00 X wait 0
 
 0.00 X response 0 response

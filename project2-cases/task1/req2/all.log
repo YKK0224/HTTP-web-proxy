@@ -1,8 +1,8 @@
 Accepted
 Request tail Proxy-Connection: Keep-Alive
-GETting [::1] http://[::1]/flip
+GETting localhost http://localhost/flip
 Response body length 6
 Accepted
 Request tail Proxy-Connection: Keep-Alive
-GETting [::1] http://[::1]/flip
+GETting localhost http://localhost/flip
 Response body length 5

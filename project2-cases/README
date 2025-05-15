@@ -21,8 +21,21 @@ Explanation of common commands
 | response <n> <filename>   | verify the response of n against <filename>                           |
 | response <n> <hash>       | verify the response of n against <hash>, the sha256 hash of response  |
 | curl-post <...args>       | make a POST request to server listening on port 80 with <...args>     |
+| relay-stream              | Not provided, see Ed #693                                             |
 
 How to test
-Execute the sequence manually, against your htproxy and the origin server hosted at
-http://unimelb-comp30023-2025.cloud.edu.au, replacing the hostname of the origin server
-in commands and log files from "localhost" and "[::1]" as necessary.
+Manually work through each command in the sequence file, from top to bottom.
+e.g. if it's "start 8080", start htproxy on port 8080
+
+When it comes to any request directed to the origin server (always on port 80),
+localhost or [::1] must be replaced with unimelb-comp30023-2025.cloud.edu.au.
+
+So
+curl --proxy http://localhost:8080 http://localhost
+will become
+curl --proxy http://localhost:8080 http://unimelb-comp30023-2025.cloud.edu.au
+
+See Ed #697 for details.
+
+Note: When it comes to curl commands, you can run in the foreground,
+rather than run in background and wait(1).

@@ -1,10 +1,10 @@
 0.00 X start 8080
 
 0.00 X curl-post -X POST http://localhost/flip --data '0'
-0.00 X curl --proxy http://[::1]:8080 http://[::1]/flip
+0.00 X curl --proxy http://localhost:8080 http://localhost/flip
 0.00 X wait 0
 0.00 X curl-post -X POST http://localhost/flip --data '1'
-0.00 X curl --proxy http://[::1]:8080 http://[::1]/flip
+0.00 X curl --proxy http://localhost:8080 http://localhost/flip
 0.00 X wait 1
 
 # Responses should not be cached in Stage 1

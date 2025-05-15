@@ -1,4 +1,4 @@
 Accepted
 Request tail Proxy-Connection: Keep-Alive
-GETting [::1] http://[::1]/
+GETting localhost http://localhost/
 Response body length 14
