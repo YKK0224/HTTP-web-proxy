@@ -72,6 +72,8 @@ int main(int argc, char** argv) {
          //write(sockfd, response_hdr, hdr_len);
          relay_response(server_sockfd, sockfd, content_len);
       }
+      close(server_sockfd);
+      close(sockfd);
    }
    return 0;
 }
@@ -97,6 +99,7 @@ void read_header(int sockfd, char buf[], int *len, int max_len) {
    }
    buf[*len] = '\0'; 
 }
+
 //Print tail information from header
 void print_tail(char request[], int len) {
     int lastline_idx = find_lastline_index(request, len);
@@ -118,6 +121,7 @@ int find_lastline_index(char request[], int len) {
    }
    return -1;
 }
+
 //extract the host information from header
 int extract_host(char request[], char host[], size_t max_len) {
     char *end_of_headers = strstr(request, "\r\n\r\n");
@@ -140,6 +144,7 @@ int extract_host(char request[], char host[], size_t max_len) {
     }
     return 0;
 }
+
 //Extract uri information from header
 void extract_uri(char *request, char *uri) {
    char *start = strchr(request, ' ');
