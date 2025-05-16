@@ -61,15 +61,10 @@ int main(int argc, char** argv) {
       write(sockfd, response_hdr, hdr_len);
       long content_len = extract_content_length(response_hdr);
       if (content_len < 0) {
-         char buf[4096];
-         ssize_t n;
-         while ((n = read(server_sockfd, buf, sizeof(buf))) > 0) {
-            write(sockfd, buf, n);
-         }
+         fprintf(stderr, "No content length\n");
       } else {
          printf("Response body length %ld\r\n", content_len);
          fflush(stdout);
-         //write(sockfd, response_hdr, hdr_len);
          relay_response(server_sockfd, sockfd, content_len);
       }
       close(server_sockfd);
