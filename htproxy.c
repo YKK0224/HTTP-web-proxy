@@ -55,18 +55,19 @@ int main(int argc, char** argv) {
 
       //Print the request tail
       print_tail(request_buffer, request_len);
-      
+      if(argc == 3) {
          char host[HOST_LEN];
          extract_host(request_buffer, host, sizeof(host));
          clean_host(host);
-
-         int server_sockfd = create_client_socket(host, SERVER_PORT);
-         write(server_sockfd, request_buffer, request_len);
 
          char uri[HOST_LEN];
          extract_uri(request_buffer, uri);
          printf("GETting %s %s\r\n", host, uri);
          fflush(stdout);
+
+         int server_sockfd = create_client_socket(host, SERVER_PORT);
+         write(server_sockfd, request_buffer, request_len);
+
       
          char response_hdr[MAX_HEADER_SIZE];
          int hdr_len = 0;
@@ -77,9 +78,16 @@ int main(int argc, char** argv) {
          printf("Response body length %ld\r\n", content_len);
          fflush(stdout);
          relay_response(server_sockfd, sockfd, content_len);
-      
-      close(server_sockfd);
-      close(sockfd);
+         close(server_sockfd);
+         close(sockfd);
+      } else {
+         int hit = can_cache(cache, request_buffer, request_len, &use_counter);
+         if(hit > 0) {
+            continue;
+         }
+      }
+      //close(server_sockfd);
+      //close(sockfd);
    }
    return 0;
 }
