@@ -38,8 +38,8 @@ int can_cache(entry_t cache[], char request[], int request_len, long *count);
 int main(int argc, char** argv) {
    char* port = argv[2];
    int listening_sockfd = create_listening_socket(port);
-   //entry_t cache[CACHE_SIZE];
-   //long use_counter = 0;
+   entry_t cache[CACHE_SIZE];
+   long use_counter = 0;
 
    while(1) {
       struct sockaddr_storage client_addr;
@@ -57,7 +57,7 @@ int main(int argc, char** argv) {
       print_tail(request_buffer, request_len);
 
       char host[HOST_LEN];
-
+      extract_host(request_buffer, host, sizeof(host))
       clean_host(host);
 
       int server_sockfd = create_client_socket(host, SERVER_PORT);
@@ -74,13 +74,10 @@ int main(int argc, char** argv) {
       
       write(sockfd, response_hdr, hdr_len);
       long content_len = extract_content_length(response_hdr);
-      if (content_len < 0) {
-         fprintf(stderr, "No content length\n");
-      } else {
-         printf("Response body length %ld\r\n", content_len);
-         fflush(stdout);
-         relay_response(server_sockfd, sockfd, content_len);
-      }
+      printf("Response body length %ld\r\n", content_len);
+      fflush(stdout);
+      relay_response(server_sockfd, sockfd, content_len);
+
       close(server_sockfd);
       close(sockfd);
    }
