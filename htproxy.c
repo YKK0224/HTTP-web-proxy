@@ -14,6 +14,12 @@
 int create_listening_socket(char* port);
 int create_client_socket(char* host, char* port);
 int find_lastline_index(char request[], int len);
+void read_header(int sockfd, char buf[], int *len, int max_len);
+void print_tail(char request[], int len);
+int extract_host(char request[], char host[], size_t max_len);
+void extract_uri(char *request, char *uri);
+long extract_content_length(char *header);
+void relay_response(int server_fd, int client_fd, long content_len);
 
 int main(int argc, char** argv) {
    char* port = argv[2];
@@ -28,198 +34,77 @@ int main(int argc, char** argv) {
 
       char request_buffer[1024];
       int request_len = 0;
-      char c;
       //Read the request
-      while(read(sockfd, &c, sizeof(c))) {
-         request_buffer[request_len] = c;
-         request_len++;
-         //这个size可能有问题需要修改
-         if (request_len >= sizeof(request_buffer) - 1) {
-            fprintf(stderr, "Request too large\n");
-            break;
-          }
-         if(request_len >= 4 && request_buffer[request_len - 1] == '\n' 
-            && request_buffer[request_len - 2] == '\r' 
-            && request_buffer[request_len - 3] == '\n' 
-            && request_buffer[request_len - 4] == '\r' ) {
-               break;
-               }
-      }
+      read_header(sockfd, request_buffer, &request_len, sizeof(request_buffer));
 
       //Print the request tail
-      int lastline_idx = find_lastline_index(request_buffer, request_len);
-      printf("Request tail ");
-      fflush(stdout);
-      for(int i = lastline_idx; i < request_len - 4; i++) {
-         printf("%c", request_buffer[i]);
-         fflush(stdout);
-      }
-      printf("\r\n");
-      fflush(stdout);
+      print_tail(request_buffer, request_len);
 
-      request_buffer[request_len] = '\0';
       char host[HOST_LEN];
-      char *line = request_buffer;
-      char *end_of_headers = strstr(request_buffer, "\r\n\r\n");
-      while(line < end_of_headers) {
-         char *next_line = strstr(line, "\r\n");
-         if (!next_line) {
-            break;
-         }
-         size_t linelen = next_line - line;
-
-         if (linelen >= 5 && strncasecmp(line, "Host:", 5) == 0) {
-            char *val = line + 5;
-            while (*val == ' ' && val < next_line){
-               val++;
-            }
-            size_t copy_len = next_line - val;
-            memcpy(host, val, copy_len);
-            host[copy_len] = '\0';
-            break;
-         }
-         line = next_line + 2;
-      }
-
-      char host_clean[HOST_LEN];
-      char* host_ptr = host;
-      size_t h_len = strlen(host);
-
-      if (h_len >= 2 && host[0] == '[' && host[h_len-1] == ']') {
-         size_t inner = h_len - 1;
-         if(inner >= h_len) {
-            inner = h_len - 1;
-         }
-         memcpy(host_clean, host + 1, inner);
-         host_clean[inner] = '\0';
-         host_ptr = host_clean;
-      }
-
-      int server_sockfd = create_client_socket(host_ptr, SERVER_PORT);
-      write(server_sockfd, request_buffer, request_len);
-
-      long body_len = 0;
-      char *req_hdr_end = strstr(request_buffer, "\r\n\r\n");
-      if (req_hdr_end) {
-         char *p = request_buffer;
-         while (p < req_hdr_end) {
-            char *eol = strstr(p, "\r\n");
-            if (!eol) break;
-            if ((size_t)(eol - p) >= 15 && strncasecmp(p, "Content-Length:", 15) == 0) {
-               char *val = p + 15;
-               while (val < eol && (*val == ' ' || *val == '\t')) val++;
-               body_len = strtol(val, NULL, 10);
-               break;
-         }
-         p = eol + 2;
-         }
-      }
-
-      if (body_len > 0) {
-         char buf[4096];
-         long remaining = body_len;
-         while (remaining > 0) {
-            ssize_t m = read(sockfd, buf, remaining < sizeof(buf) ? remaining : sizeof(buf));
-            if (m <= 0) {
-               perror("read request body");
-               break;
-            }
-         write(server_sockfd, buf, m);
-         remaining -= m;
-         }
-      }
-      
-
-      int uri_index = 0;
-      char uri[HOST_LEN];
-      int uri_len = 0;
-      for(int i = 0; i < request_len; i++) {
-         if(request_buffer[i] == ' ') {
-            uri_index = i + 1;
-            break;
-         }
-      }
-      for(int i = uri_index; i < request_len; i++) {
-         if(request_buffer[i] != ' ') {
-            uri[uri_len] = request_buffer[i];
-            uri_len++;
-         } else {
-            break;
-         }
-         uri[uri_len] = '\0';
-      }
-      printf("GETting %s %s\r\n", host, uri);
-      fflush(stdout);
-
-      char header[MAX_HEADER_SIZE];
-      int header_len = 0;
-      ssize_t n;
-      while(header_len < MAX_HEADER_SIZE - 1){
-         n = read(server_sockfd, &c, 1);
-         if (n <= 0) {
-            perror("read headers");
-            exit(EXIT_FAILURE);
-         }
-         header[header_len++] = c;
-         if(header_len >= 4 && header[header_len - 1] == '\n'
-            && header[header_len - 2] == '\r'
-            && header[header_len - 3] == '\n'
-            && header[header_len - 4] == '\r') {
-               break;
-         }
-      }
-      header[header_len] = '\0';
-      end_of_headers = strstr(header, "\r\n\r\n");
-      if (end_of_headers == NULL) {
-         fprintf(stderr, "Malformed response\n");
+      if (extract_host(request_buffer, host, sizeof(host)) == 0) {
+         fprintf(stderr, "Host header not found\n");
          exit(EXIT_FAILURE);
       }
 
-      long content_len = 0;
-      line = header;
-      while(line < end_of_headers) {
-         char *nxt = strstr(line, "\r\n");
-         if(nxt == NULL) {
-            break;
-         }
-         size_t linelen = nxt - line;
-         if(linelen >= 16 && strncasecmp(line, "Content-Length: ", 16) == 0) {
-            char *val = line + 16;
-            content_len = strtol(val, NULL, 10);
-            break;
-         }
-         line = nxt + 2;
-      }
+      int server_sockfd = create_client_socket(host, SERVER_PORT);
+      write(server_sockfd, request_buffer, request_len);
+
+      char uri[HOST_LEN];
+      extract_uri(request_buffer, uri);
+      printf("GETting %s %s\r\n", host, uri);
+      fflush(stdout);
+      
+      char response_hdr[MAX_HEADER_SIZE];
+      int hdr_len = 0;
+      read_header(server_sockfd, response_hdr, &hdr_len, sizeof(response_hdr));
+      long content_len = extract_content_length(response_hdr);
+      
       if (content_len < 0) {
          fprintf(stderr, "No Content-Length header\n");
       } else {
          printf("Response body length %ld\r\n", content_len);
          fflush(stdout);
       }
-      write(sockfd, header, header_len);
-      char buf[4096];
-      long remaining = content_len;
-      while (remaining > 0) {
-         ssize_t to_read;
-         if (remaining < (long)sizeof(buf)) {
-            to_read = remaining;
-         } else {
-            to_read = sizeof(buf);
-         }
 
-         n = read(server_sockfd, buf, to_read);
-         if (n <= 0) {
-            perror("read body");
-            break;
-         }
-         write(sockfd, buf, n);
-         remaining -= n;
-      }
+      write(sockfd, response_hdr, hdr_len);
+      relay_response(server_sockfd, sockfd, content_len);
    }
-    return 0;
+   return 0;
 }
 
-
+//Read the header from client
+void read_header(int sockfd, char buf[], int *len, int max_len) {
+   char c;
+   *len = 0;
+   while (read(sockfd, &c, sizeof(c)) == 1) {
+      if (*len >= max_len - 1) {
+         fprintf(stderr, "Request too large\n");
+         break;
+     }
+      buf[*len] = c;
+      (*len)++;
+      if (*len >= 4 &&
+         buf[*len - 1] == '\n' &&
+         buf[*len - 2] == '\r' &&
+         buf[*len - 3] == '\n' &&
+         buf[*len - 4] == '\r') {
+         break;
+      }
+   }
+   buf[*len] = '\0'; 
+}
+//Print tail information from header
+void print_tail(char request[], int len) {
+    int lastline_idx = find_lastline_index(request, len);
+    printf("Request tail ");
+    fflush(stdout);
+    for (int i = lastline_idx; i < len - 4; i++) {
+        printf("%c", request[i]);
+        fflush(stdout);
+    }
+    printf("\r\n");
+    fflush(stdout);
+}
 
 int find_lastline_index(char request[], int len) {
    for(int i = len - 4; i > 0; i--) {
@@ -229,8 +114,81 @@ int find_lastline_index(char request[], int len) {
    }
    return -1;
 }
+//extract the host information from header
+int extract_host(char request[], char host[], size_t max_len) {
+    char *end_of_headers = strstr(request, "\r\n\r\n");
+    char *line = request;
 
+    while (line < end_of_headers) {
+        char *next_line = strstr(line, "\r\n");
+        if (!next_line) { 
+         break;
+        }
+        size_t linelen = next_line - line;
+        if (linelen >= 6 && strncasecmp(line, "Host: ", 6) == 0) {
+            char *val = line + 6;
+            size_t copy_len = next_line - val;
+            memcpy(host, val, copy_len);
+            host[copy_len] = '\0';
+            return 1;
+        }
+        line = next_line + 2;
+    }
+    return 0;
+}
+//Extract uri information from header
+void extract_uri(char *request, char *uri) {
+   char *start = strchr(request, ' ');
+   start++;
+   char *end = strchr(start, ' ');
+   size_t len = end - start;
+   memcpy(uri, start, len);
+   uri[len] = '\0';
+}
 
+long extract_content_length(char *header) {
+   char *end_of_headers = strstr(header, "\r\n\r\n");
+   if (end_of_headers == NULL) {
+      fprintf(stderr, "Malformed response\n");
+      exit(EXIT_FAILURE);
+   }
+   char *line = header;
+   while (line < end_of_headers) {
+      char *next = strstr(line, "\r\n");
+      if (!next) {
+         break;
+      }
+      size_t len = next - line;
+      if (len >= 16 && strncasecmp(line, "Content-Length: ", 16) == 0) {
+         char *val = line + 16;
+         return strtol(val, NULL, 10);
+        }
+
+      line = next + 2;
+   }
+   return -1; 
+}
+
+void relay_response(int server_fd, int client_fd, long content_len) {
+    char buf[4096];
+    long remaining = content_len;
+
+    while (remaining > 0) {
+      ssize_t to_read;
+      if (remaining < (long)sizeof(buf)) {
+         to_read = remaining;
+      } else {
+         to_read = sizeof(buf);
+      }
+      ssize_t n = read(server_fd, buf, to_read);
+      if (n <= 0) {
+         perror("read body");
+         break;
+      }
+      write(client_fd, buf, n);
+      remaining -= n;
+   }
+}
 
 int create_listening_socket(char* port) {
    int sockfd, re = 1, s;
