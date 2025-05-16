@@ -260,7 +260,10 @@ int create_client_socket(char* host, char* port) {
    memset(&hints, 0, sizeof hints);
    hints.ai_family = AF_UNSPEC;
    hints.ai_socktype = SOCK_STREAM;
-
+   hints.ai_flags = 0;
+   printf("Resolving host: %s on port %s\n", host, port);
+   fflush(stdout);
+   
    s = getaddrinfo(host, port, &hints, &servinfo);
    if (s != 0) {
       if (strcmp(host, "ip6-localhost") == 0) {
