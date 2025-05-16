@@ -121,11 +121,13 @@ int find_lastline_index(char request[], int len) {
 }
 
 void clean_host(char *host) {
-    size_t len = strlen(host);
-    if (len >= 2 && host[0] == '[' && host[len - 1] == ']') {
-        memmove(host, host + 1, len - 2);  
-        host[len - 2] = '\0';              
-    }
+   size_t len = strlen(host);
+   if (len >= 2 && host[0] == '[' && host[len - 2] == ']') {
+      for(int i = 0; i < len - 2; i++) {
+         host[i] = host[i+1];
+      }
+      host[n-2] = '\0';
+   }
 }
 
 //extract the host information from header
