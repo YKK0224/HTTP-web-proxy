@@ -20,6 +20,7 @@ int extract_host(char request[], char host[], size_t max_len);
 void extract_uri(char *request, char *uri);
 long extract_content_length(char *header);
 void relay_response(int server_fd, int client_fd, long content_len);
+void clean_host(char *host);
 
 int main(int argc, char** argv) {
    char* port = argv[2];
@@ -45,6 +46,8 @@ int main(int argc, char** argv) {
          fprintf(stderr, "Host header not found\n");
          exit(EXIT_FAILURE);
       }
+
+      clean_host(host);
 
       int server_sockfd = create_client_socket(host, SERVER_PORT);
       write(server_sockfd, request_buffer, request_len);
@@ -115,6 +118,14 @@ int find_lastline_index(char request[], int len) {
       }
    }
    return -1;
+}
+
+void clean_host(char *host) {
+    size_t len = strlen(host);
+    if (len >= 2 && host[0] == '[' && host[len - 1] == ']') {
+        memmove(host, host + 1, len - 2);  
+        host[len - 2] = '\0';              
+    }
 }
 
 //extract the host information from header
