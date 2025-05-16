@@ -10,6 +10,18 @@
 #define HOST_LEN 255
 #define SERVER_PORT "80"
 #define MAX_HEADER_SIZE 8192
+#define CACHE_SIZE 10
+#define RESPONSE_SIZE 100*1024
+#define REQUEEST_MAX 2000
+
+typedef struct {
+  char request[REQUEEST_MAX];
+  int req_len;
+  char response[RESPONSE_SIZE];
+  int resp_len;
+  
+  long count;
+} entry_t;
 
 int create_listening_socket(char* port);
 int create_client_socket(char* host, char* port);
@@ -21,10 +33,13 @@ void extract_uri(char *request, char *uri);
 long extract_content_length(char *header);
 void relay_response(int server_fd, int client_fd, long content_len);
 void clean_host(char *host);
+int can_cache(entry_t cache[], char request[], int request_len, long *count);
 
 int main(int argc, char** argv) {
    char* port = argv[2];
    int listening_sockfd = create_listening_socket(port);
+   //entry_t cache[CACHE_SIZE];
+   //long use_counter = 0;
 
    while(1) {
       struct sockaddr_storage client_addr;
@@ -42,11 +57,6 @@ int main(int argc, char** argv) {
       print_tail(request_buffer, request_len);
 
       char host[HOST_LEN];
-      if (extract_host(request_buffer, host, sizeof(host)) == 0) {
-         fprintf(stderr, "Host header not found\n");
-         exit(EXIT_FAILURE);
-      }
-
       clean_host(host);
 
       int server_sockfd = create_client_socket(host, SERVER_PORT);
@@ -63,17 +73,31 @@ int main(int argc, char** argv) {
       
       write(sockfd, response_hdr, hdr_len);
       long content_len = extract_content_length(response_hdr);
-      if (content_len < 0) {
-         fprintf(stderr, "No content length\n");
-      } else {
-         printf("Response body length %ld\r\n", content_len);
-         fflush(stdout);
-         relay_response(server_sockfd, sockfd, content_len);
-      }
+      printf("Response body length %ld\r\n", content_len);
+      fflush(stdout);
+      relay_response(server_sockfd, sockfd, content_len);
+
       close(server_sockfd);
       close(sockfd);
    }
    return 0;
+}
+
+//A helper function that examines the cache. 
+int can_cache(entry_t cache[], char request[], int request_len, long *count) {
+   //Not able to cache if too large
+   if(request_len > REQUEEST_MAX) {
+      return -2;
+   }
+   for(int i = 0; i < CACHE_SIZE; i++) {
+      //Hit
+      if(cache[i].req_len == request_len && strcmp(request, cache[i].request) == 0) {
+         cache[i].count = ++(*count);
+         return i;
+      }
+   }
+   //Miss
+   return -1;
 }
 
 //Read the header from client
@@ -261,15 +285,11 @@ int create_client_socket(char* host, char* port) {
    hints.ai_family = AF_UNSPEC;
    hints.ai_socktype = SOCK_STREAM;
    hints.ai_flags = 0;
-   printf("Resolving host: %s on port %s\n", host, port);
-   fflush(stdout);
-   
+
    s = getaddrinfo(host, port, &hints, &servinfo);
    if (s != 0) {
-      if (strcmp(host, "ip6-localhost") == 0) {
-         host = "::1";
-         getaddrinfo(host, port, &hints, &servinfo);
-      }
+      fprintf(stderr, "getaddrinfo: %s\n", gai_strerror(s));
+      exit(EXIT_FAILURE);
    }
 
    for(rp = servinfo; rp != NULL; rp = rp->ai_next) {
@@ -287,7 +307,7 @@ int create_client_socket(char* host, char* port) {
 
    if(rp == NULL) {
       freeaddrinfo(servinfo);
-      fprintf(stderr, "Failed to connect\n");
+      fprintf(stderr, "Failed to connect here\n");
       exit(EXIT_FAILURE);
    }
    freeaddrinfo(servinfo);
