@@ -1,4 +1,4 @@
 Accepted
-Request tail Keep-Alive: timeout=60
-GETing unimelb-comp30023-2025.cloud.edu.au http://unimelb-comp30023-2025.cloud.edu.au/
-Response body length 14
+Request tail Proxy-Connection: Keep-Alive
+GETting unimelb-comp30023-2025.cloud.edu.au http://unimelb-comp30023-2025.cloud.edu.au/gen/100000
+Response body length 100000

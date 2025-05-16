@@ -32,7 +32,7 @@ int main(int argc, char** argv) {
       printf("Accepted\r\n");
       fflush(stdout);
 
-      char request_buffer[1024];
+      char request_buffer[MAX_HEADER_SIZE];
       int request_len = 0;
       //Read the request
       read_header(sockfd, request_buffer, &request_len, sizeof(request_buffer));
@@ -57,17 +57,23 @@ int main(int argc, char** argv) {
       char response_hdr[MAX_HEADER_SIZE];
       int hdr_len = 0;
       read_header(server_sockfd, response_hdr, &hdr_len, sizeof(response_hdr));
+
       long content_len = extract_content_length(response_hdr);
-      
       if (content_len < 0) {
-         fprintf(stderr, "No Content-Length header\n");
+         write(sockfd, response_hdr, hdr_len);
+         char buf[4096];
+         ssize_t n;
+         while ((n = read(server_sockfd, buf, sizeof(buf))) > 0) {
+            write(sockfd, buf, n);
+         }
       } else {
          printf("Response body length %ld\r\n", content_len);
          fflush(stdout);
+         write(sockfd, response_hdr, hdr_len);
+         relay_response(server_sockfd, sockfd, content_len);
       }
-
-      write(sockfd, response_hdr, hdr_len);
-      relay_response(server_sockfd, sockfd, content_len);
+      //write(sockfd, response_hdr, hdr_len);
+      //relay_response(server_sockfd, sockfd, content_len);
    }
    return 0;
 }
