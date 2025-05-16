@@ -240,6 +240,7 @@ int create_listening_socket(char* port) {
 
    if (rp == NULL) {
       fprintf(stderr, "Failed to bind socket\n");
+      freeaddrinfo(res);
       exit(EXIT_FAILURE);
    }
    freeaddrinfo(res);
@@ -259,7 +260,8 @@ int create_client_socket(char* host, char* port) {
    memset(&hints, 0, sizeof hints);
    hints.ai_family = AF_UNSPEC;
    hints.ai_socktype = SOCK_STREAM;
-
+   hints.ai_flags = 0;
+   
    s = getaddrinfo(host, port, &hints, &servinfo);
    if (s != 0) {
       fprintf(stderr, "getaddrinfo: %s\n", gai_strerror(s));
