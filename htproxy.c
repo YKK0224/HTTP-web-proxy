@@ -57,7 +57,7 @@ int main(int argc, char** argv) {
       print_tail(request_buffer, request_len);
 
       char host[HOST_LEN];
-      extract_host(request_buffer, host, sizeof(host))
+      extract_host(request_buffer, host, sizeof(host));
       clean_host(host);
 
       int server_sockfd = create_client_socket(host, SERVER_PORT);
