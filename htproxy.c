@@ -126,7 +126,7 @@ void clean_host(char *host) {
       for(int i = 0; i < len - 2; i++) {
          host[i] = host[i+1];
       }
-      host[n-2] = '\0';
+      host[len-2] = '\0';
    }
 }
 
