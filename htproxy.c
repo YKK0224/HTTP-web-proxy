@@ -57,10 +57,10 @@ int main(int argc, char** argv) {
       char response_hdr[MAX_HEADER_SIZE];
       int hdr_len = 0;
       read_header(server_sockfd, response_hdr, &hdr_len, sizeof(response_hdr));
-
+      
+      write(sockfd, response_hdr, hdr_len);
       long content_len = extract_content_length(response_hdr);
       if (content_len < 0) {
-         write(sockfd, response_hdr, hdr_len);
          char buf[4096];
          ssize_t n;
          while ((n = read(server_sockfd, buf, sizeof(buf))) > 0) {
@@ -69,11 +69,9 @@ int main(int argc, char** argv) {
       } else {
          printf("Response body length %ld\r\n", content_len);
          fflush(stdout);
-         write(sockfd, response_hdr, hdr_len);
+         //write(sockfd, response_hdr, hdr_len);
          relay_response(server_sockfd, sockfd, content_len);
       }
-      //write(sockfd, response_hdr, hdr_len);
-      //relay_response(server_sockfd, sockfd, content_len);
    }
    return 0;
 }
