@@ -207,7 +207,7 @@ int valid_caching(char *hdr, char *host, char *uri) {
    char cache_control[HOST_LEN];
    int has_header = extract_cache_control(hdr, cache_control);
    if(!has_header){
-      return -1;
+      return 0;
    } 
    char *start = cache_control;
    while(start) {
@@ -230,14 +230,14 @@ int valid_caching(char *hdr, char *host, char *uri) {
          (len ==15  && strncasecmp(start, "proxy-revalidate", 15) == 0)) {
          printf("Not caching %s %s\r\n", host, uri);
          fflush(stdout);
-         return -1;
+         return 0;
       }
       if(!comma) {
          break;
       }
       start = comma + 1;
    }
-   return 0;
+   return 1;
 }
 
 //A helper function that finds an empty index, or the least recent used index from cache
