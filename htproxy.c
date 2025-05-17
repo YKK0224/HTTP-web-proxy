@@ -170,7 +170,7 @@ int main(int argc, char** argv) {
 int can_cache(entry_t cache[], char request[], int request_len, long *count) {
    for(int i = 0; i < CACHE_SIZE; i++) {
       //Hit
-      if(cache[i].req_len == request_len && memcmp(request, cache[i].request) == 0) {
+      if(cache[i].req_len == request_len && memcmp(request, cache[i].request, request_len) == 0) {
          cache[i].count = ++(*count);
          return i;
       }
