@@ -207,8 +207,6 @@ int valid_caching(char *hdr, char *host, char *uri) {
    char cache_control[HOST_LEN];
    int has_header = extract_cache_control(hdr, cache_control);
    if(!has_header){
-      printf("Not caching %s %s\r\n", host, uri);
-      fflush(stdout);
       return -1;
    } 
    char *start = cache_control;
@@ -230,6 +228,8 @@ int valid_caching(char *hdr, char *host, char *uri) {
          (len == 9  && strncasecmp(start, "max-age=0", 9) == 0) ||
          (len ==13  && strncasecmp(start, "must-revalidate", 13) == 0) ||
          (len ==15  && strncasecmp(start, "proxy-revalidate", 15) == 0)) {
+         printf("Not caching %s %s\r\n", host, uri);
+         fflush(stdout);
          return -1;
       }
       if(!comma) {
