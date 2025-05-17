@@ -207,7 +207,7 @@ int valid_caching(char *hdr, char *host, char *uri) {
    char cache_control[HOST_LEN];
    int has_header = extract_cache_control(hdr, cache_control);
    if(!has_header){
-      return 0;
+      return 1;
    } 
    char *start = cache_control;
    while(start) {
