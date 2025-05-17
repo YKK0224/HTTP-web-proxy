@@ -145,6 +145,7 @@ int main(int argc, char** argv) {
          close(sockfd);
          continue;
       }
+      
       printf("GETting %s %s\r\n", host, uri);
       fflush(stdout);
 
