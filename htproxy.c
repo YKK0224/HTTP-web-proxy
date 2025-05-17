@@ -38,7 +38,9 @@ int is_full(entry_t cache[]);
 int find_empty_or_lru(entry_t cache[]);
 void cache_hit(entry_t cache[], char host[], char uri[], int sockfd, int index);
 void evict_cache(entry_t cache[], int index);
-void copy_to_cache(entry_t *entry, int client_fd, int server_fd, char *request_buf, int request_len, char *hdr_buf, int hdr_len, long content_len, long *use_counter);
+void copy_to_cache(entry_t *entry, int client_fd, int server_fd, char *request_buf, int request_len, char *resp_hdr, int hdr_len, long content_len, long *use_counter, char *host, char *uri);
+int valid_caching(char *hdr, char *host, char *uri);
+int extract_cache_control(char *header, char *control);
 
 int main(int argc, char** argv) {
    //Read the port number from command line and create a listening socket
@@ -104,7 +106,7 @@ int main(int argc, char** argv) {
          printf("Response body length %ld\r\n", content_len);
          fflush(stdout);
          //Cache the response if eligible
-         copy_to_cache(&cache[store_index], sockfd, server_sockfd, request_buffer, request_len, response_hdr, hdr_len, content_len, &use_counter);
+         copy_to_cache(&cache[store_index], sockfd, server_sockfd, request_buffer, request_len, response_hdr, hdr_len, content_len, &use_counter, host, uri);
 
          close(server_sockfd);
          close(sockfd);
@@ -165,20 +167,20 @@ void evict_cache(entry_t cache[], int index) {
    printf("Evicting %s %s from cache\r\n", tmp_host, tmp_uri);
    fflush(stdout);
    //Clean the entry
-   cache[index].req_len  = 0;
+   cache[index].req_len = 0;
    cache[index].resp_len = 0;
-   cache[index].count    = 0;
-   memset(cache[index].request,  0, sizeof(cache[index].request));
+   cache[index].count = 0;
+   memset(cache[index].request, 0, sizeof(cache[index].request));
    memset(cache[index].response, 0, sizeof(cache[index].response));
 }
 
 //A helper function that copy the request and response to cache
-void copy_to_cache(entry_t *entry, int client_fd, int server_fd, char *request_buf, int request_len, char *hdr_buf, int hdr_len, long content_len, long *use_counter) {
-   if(request_len < REQUEEST_MAX && content_len <= RESPONSE_SIZE - hdr_len) {
+void copy_to_cache(entry_t *entry, int client_fd, int server_fd, char *request_buf, int request_len, char *resp_hdr, int hdr_len, long content_len, long *use_counter, char *host, char *uri) {
+   if(valid_caching(resp_hdr, host, uri) && request_len < REQUEEST_MAX && content_len <= RESPONSE_SIZE - hdr_len) {
       //Store the request and response
       memcpy(entry->request, request_buf, request_len);
       entry->req_len = request_len;
-      memcpy(entry->response, hdr_buf, hdr_len);
+      memcpy(entry->response, resp_hdr, hdr_len);
       int total_len = hdr_len;
       //Read the following response body from server, and stores in cache
       long remaining = content_len;
@@ -200,6 +202,44 @@ void copy_to_cache(entry_t *entry, int client_fd, int server_fd, char *request_b
          relay_response(server_fd, client_fd, content_len);
     }
 }
+
+int valid_caching(char *hdr, char *host, char *uri) {
+   char cache_control[HOST_LEN];
+   int has_header = extract_cache_control(hdr, cache_control);
+   if(!has_header){
+      printf("Not caching %s %s\r\n", host, uri);
+      fflush(stdout);
+      return -1;
+   } 
+   char *start = cache_control;
+   while(start) {
+      if(*start == ' '){
+         start++;
+         continue;
+      }
+      char *comma = strchr(start, ',');
+      size_t len ;
+      if(comma) {
+         len = comma - start;
+      } else {
+         len = strlen(start);
+      }
+      if((len == 7  && strncasecmp(start, "private", 7) == 0) ||
+         (len == 8  && strncasecmp(start, "no-store", 8) == 0) ||
+         (len == 8  && strncasecmp(start, "no-cache", 8) == 0) ||
+         (len == 9  && strncasecmp(start, "max-age=0", 9) == 0) ||
+         (len ==13  && strncasecmp(start, "must-revalidate", 13) == 0) ||
+         (len ==15  && strncasecmp(start, "proxy-revalidate", 15) == 0)) {
+         return -1;
+      }
+      if(!comma) {
+         break;
+      }
+      start = comma + 1;
+   }
+   return 0;
+}
+
 //A helper function that finds an empty index, or the least recent used index from cache
 int find_empty_or_lru(entry_t cache[]) {
    int index = -1;
@@ -307,6 +347,28 @@ int extract_host(char request[], char host[]) {
    return 0;
 }
 
+int extract_cache_control(char *header, char *control) {
+   char *end_of_headers = strstr(header, "\r\n\r\n");
+   char *line = header;
+   while (line < end_of_headers) {
+      char *next = strstr(line, "\r\n");
+      if (!next) {
+         break;
+      }
+      size_t linelen = next - line;
+      if (linelen >= 15 && strncasecmp(line, "Cache-Control: ", 15) == 0) {
+         char *val = line + 15;
+         size_t copylen = next - val;
+         memcpy(control, val, copylen);
+         control[copylen] = '\0';
+         return 1;
+      }
+      line = next + 2;
+   }
+   return 0;
+}
+
+
 //Extract uri information from header
 void extract_uri(char *request, char *uri) {
    char *start = strchr(request, ' ');
@@ -316,6 +378,7 @@ void extract_uri(char *request, char *uri) {
    memcpy(uri, start, len);
    uri[len] = '\0';
 }
+
 //Extracts the content length from response
 long extract_content_length(char *header) {
    char *end_of_headers = strstr(header, "\r\n\r\n");
@@ -330,7 +393,7 @@ long extract_content_length(char *header) {
       if (len >= 16 && strncasecmp(line, "Content-Length: ", 16) == 0) {
          char *val = line + 16;
          return strtol(val, NULL, 10);
-        }
+      }
 
       line = next + 2;
    }
