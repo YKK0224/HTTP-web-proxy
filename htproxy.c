@@ -36,138 +36,116 @@ void clean_host(char *host);
 int can_cache(entry_t cache[], char request[], int request_len, long *count);
 int is_full(entry_t cache[]);
 int find_empty_or_lru(entry_t cache[]);
+
 int main(int argc, char** argv) {
-    char* port = argv[2];
-    int listening_sockfd = create_listening_socket(port);
-    entry_t cache[CACHE_SIZE];
-    long use_counter = 0;
+   char* port = argv[2];
+   int listening_sockfd = create_listening_socket(port);
+   entry_t cache[CACHE_SIZE];
+   long use_counter = 0;
+   for(int i = 0; i < CACHE_SIZE; i++) {
+      cache[i].count = 0;
+      cache[i].req_len = 0;
+      cache[i].resp_len = 0;
+   }
 
-    for (int i = 0; i < CACHE_SIZE; i++) {
-        cache[i].count = 0;
-        cache[i].req_len = 0;
-        cache[i].resp_len = 0;
-    }
+   while(1) {
+      struct sockaddr_storage client_addr;
+      socklen_t addr_size = sizeof(client_addr);
+      int sockfd = accept(listening_sockfd, (struct sockaddr *)&client_addr, &addr_size);
+      printf("Accepted\r\n");
+      fflush(stdout);
 
-    while (1) {
-        struct sockaddr_storage client_addr;
-        socklen_t addr_size = sizeof(client_addr);
-        int sockfd = accept(listening_sockfd, (struct sockaddr *)&client_addr, &addr_size);
-        printf("Accepted\r\n");
-        fflush(stdout);
+      char request_buffer[MAX_HEADER_SIZE];
+      int request_len = 0;
+      //Read the request
+      read_header(sockfd, request_buffer, &request_len, sizeof(request_buffer));
 
-        char request_buffer[MAX_HEADER_SIZE];
-        int request_len = 0;
-        read_header(sockfd, request_buffer, &request_len, sizeof(request_buffer));
-        print_tail(request_buffer, request_len);
+      //Print the request tail
+      print_tail(request_buffer, request_len);
+      char host[HOST_LEN];
+      extract_host(request_buffer, host);
 
-        char host[HOST_LEN];
-        extract_host(request_buffer, host);
-        clean_host(host);
+      char uri[HOST_LEN];
+      extract_uri(request_buffer, uri);
 
-        char uri[HOST_LEN];
-        extract_uri(request_buffer, uri);
-
-        if (argc == 4 && request_len < REQUEEST_MAX) {
-            int hit = can_cache(cache, request_buffer, request_len, &use_counter);
-            if (hit >= 0) {
-                printf("Serving %s %s from cache\r\n", host, uri);
-                fflush(stdout);
-                write(sockfd, cache[hit].response, cache[hit].resp_len);
-                close(sockfd);
-                continue;
-            }
-
-            int empty_index = -1;
-            for (int i = 0; i < CACHE_SIZE; i++) {
-                if (cache[i].req_len == 0) {
-                    empty_index = i;
-                    break;
-                }
-            }
-
-            int evict_index = -1;
-            if (empty_index == -1) {
-                evict_index = 0;
-                long lru = cache[0].count;
-                for (int i = 1; i < CACHE_SIZE; i++) {
-                    if (cache[i].count < lru) {
-                        evict_index = i;
-                        lru = cache[i].count;
-                    }
-                }
-                char tmp_uri[HOST_LEN];
-                extract_uri(cache[evict_index].request, tmp_uri);
-                char tmp_host[HOST_LEN];
-                extract_host(cache[evict_index].request, tmp_host);
-                clean_host(tmp_host);
-                printf("Evicting %s %s from cache\r\n", tmp_host, tmp_uri);
-                fflush(stdout);
-            }
-
-            printf("GETting %s %s\r\n", host, uri);
+      if(argc == 4 && request_len < REQUEEST_MAX) {
+         int hit = can_cache(cache, request_buffer, request_len, &use_counter);
+         if(hit >= 0) {
+            printf("Serving %s %s from cache\r\n", host, uri);
             fflush(stdout);
-
-            int server_sockfd = create_client_socket(host, SERVER_PORT);
-            write(server_sockfd, request_buffer, request_len);
-
-            char response_hdr[MAX_HEADER_SIZE];
-            int hdr_len = 0;
-            read_header(server_sockfd, response_hdr, &hdr_len, sizeof(response_hdr));
-            write(sockfd, response_hdr, hdr_len);
-
-            long content_len = extract_content_length(response_hdr);
-            printf("Response body length %ld\r\n", content_len);
-            fflush(stdout);
-
-            int cache_index = (empty_index != -1) ? empty_index : evict_index;
-
-            if (cache_index != -1 && content_len < RESPONSE_SIZE) {
-                memcpy(cache[cache_index].request, request_buffer, request_len);
-                cache[cache_index].req_len = request_len;
-                memcpy(cache[cache_index].response, response_hdr, hdr_len);
-                int total_len = hdr_len;
-                long remaining = content_len;
-
-                while (remaining > 0 && total_len < RESPONSE_SIZE) {
-                    ssize_t n = read(server_sockfd, cache[cache_index].response + total_len, RESPONSE_SIZE - total_len);
-                    if (n <= 0) break;
-                    write(sockfd, cache[cache_index].response + total_len, n);
-                    total_len += n;
-                    remaining -= n;
-                }
-
-                cache[cache_index].resp_len = total_len;
-                cache[cache_index].count = ++use_counter;
-            } else {
-                relay_response(server_sockfd, sockfd, content_len);
-            }
-
-            close(server_sockfd);
+            write(sockfd, cache[hit].response, cache[hit].resp_len);
             close(sockfd);
             continue;
-        }
+         }
+         int store_index = find_empty_or_lru(cache);
+         if(is_full(cache)) {
+            char tmp_uri[HOST_LEN];
+            extract_uri(cache[store_index].request, tmp_uri);
+            char tmp_host[HOST_LEN];
+            extract_host(cache[store_index].request, tmp_host);
+            printf("Evicting %s %s from cache\r\n", tmp_host, tmp_uri);
+            fflush(stdout);
+         }
 
-        // Fallback: not caching
-        printf("GETting %s %s\r\n", host, uri);
-        fflush(stdout);
+         printf("GETting %s %s\r\n", host, uri);
+         fflush(stdout);
 
-        int server_sockfd = create_client_socket(host, SERVER_PORT);
-        write(server_sockfd, request_buffer, request_len);
+         int server_sockfd = create_client_socket(host, SERVER_PORT);
+         write(server_sockfd, request_buffer, request_len);
 
-        char response_hdr[MAX_HEADER_SIZE];
-        int hdr_len = 0;
-        read_header(server_sockfd, response_hdr, &hdr_len, sizeof(response_hdr));
-        write(sockfd, response_hdr, hdr_len);
+         char response_hdr[MAX_HEADER_SIZE];
+         int hdr_len = 0;
+         read_header(server_sockfd, response_hdr, &hdr_len, sizeof(response_hdr));
+         write(sockfd, response_hdr, hdr_len);
 
-        long content_len = extract_content_length(response_hdr);
-        printf("Response body length %ld\r\n", content_len);
-        fflush(stdout);
-        relay_response(server_sockfd, sockfd, content_len);
-        close(server_sockfd);
-        close(sockfd);
-    }
+         long content_len = extract_content_length(response_hdr);
+         printf("Response body length %ld\r\n", content_len);
+         fflush(stdout);
 
-    return 0;
+         if(request_len < REQUEEST_MAX && content_len < RESPONSE_SIZE - hdr_len) {
+            memcpy(cache[store_index].request, request_buffer, request_len);
+            cache[store_index].req_len = request_len;
+            memcpy(cache[store_index].response, response_hdr, hdr_len);
+            int total_len = hdr_len;
+            long remaining = content_len;
+            while(remaining > 0 && total_len < RESPONSE_SIZE) {
+               ssize_t n = read(server_sockfd, cache[store_index].response + total_len, RESPONSE_SIZE - total_len);
+               if(n <= 0) {
+                  break;
+               }
+               write(sockfd, cache[store_index].response + total_len, n);
+               total_len += n;
+               remaining -= n;
+            }
+            cache[store_index].resp_len = total_len;
+            cache[store_index].count = ++use_counter;
+         } else {
+            relay_response(server_sockfd, sockfd, content_len);
+         }
+         close(server_sockfd);
+         close(sockfd);
+         continue;
+      }
+
+      printf("GETting %s %s\r\n", host, uri);
+      fflush(stdout);
+
+      int server_sockfd = create_client_socket(host, SERVER_PORT);
+      write(server_sockfd, request_buffer, request_len);
+
+      char response_hdr[MAX_HEADER_SIZE];
+      int hdr_len = 0;
+      read_header(server_sockfd, response_hdr, &hdr_len, sizeof(response_hdr));
+      write(sockfd, response_hdr, hdr_len);
+
+      long content_len = extract_content_length(response_hdr);
+      printf("Response body length %ld\r\n", content_len);
+      fflush(stdout);
+      relay_response(server_sockfd, sockfd, content_len);
+      close(server_sockfd);
+      close(sockfd);
+   }
+   return 0;
 }
 
 
@@ -186,12 +164,12 @@ int can_cache(entry_t cache[], char request[], int request_len, long *count) {
 
 int find_empty_or_lru(entry_t cache[]) {
    int index = -1;
-   long lru = cache[0].count;
+   long lru = __LONG_MAX__;
    for (int i = 0; i < CACHE_SIZE; i++) {
       if(cache[i].req_len == 0){
          return i;
       }
-      if(cache[i].count <= lru) {
+      if(cache[i].count < lru) {
          index = i;
          lru = cache[i].count;
       }
