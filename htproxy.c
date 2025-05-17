@@ -85,6 +85,10 @@ int main(int argc, char** argv) {
             extract_host(cache[store_index].request, tmp_host);
             printf("Evicting %s %s from cache\r\n", tmp_host, tmp_uri);
             fflush(stdout);
+
+            cache[store_index].req_len = 0;
+            cache[store_index].resp_len = 0;
+            cache[store_index].count = 0;
          }
 
          printf("GETting %s %s\r\n", host, uri);
