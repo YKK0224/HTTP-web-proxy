@@ -36,6 +36,8 @@ void clean_host(char *host);
 int can_cache(entry_t cache[], char request[], int request_len, long *count);
 int is_full(entry_t cache[]);
 int find_empty_or_lru(entry_t cache[]);
+void cache_hit(entry_t cache[], char host[], char uri[], int sockfd, int index);
+void evict_cache(entry_t cache[], int index);
 
 int main(int argc, char** argv) {
    char* port = argv[2];
@@ -71,24 +73,12 @@ int main(int argc, char** argv) {
       if(argc == 4 && request_len < REQUEEST_MAX) {
          int hit = can_cache(cache, request_buffer, request_len, &use_counter);
          if(hit >= 0) {
-            printf("Serving %s %s from cache\r\n", host, uri);
-            fflush(stdout);
-            write(sockfd, cache[hit].response, cache[hit].resp_len);
-            close(sockfd);
+            cache_hit(cache, host, uri, sockfd, hit);
             continue;
          }
          int store_index = find_empty_or_lru(cache);
          if(is_full(cache)) {
-            char tmp_uri[HOST_LEN];
-            extract_uri(cache[store_index].request, tmp_uri);
-            char tmp_host[HOST_LEN];
-            extract_host(cache[store_index].request, tmp_host);
-            printf("Evicting %s %s from cache\r\n", tmp_host, tmp_uri);
-            fflush(stdout);
-
-            cache[store_index].req_len = 0;
-            cache[store_index].resp_len = 0;
-            cache[store_index].count = 0;
+            evict_cache(cache, store_index);
          }
 
          printf("GETting %s %s\r\n", host, uri);
@@ -164,6 +154,30 @@ int can_cache(entry_t cache[], char request[], int request_len, long *count) {
    }
    //Miss
    return -1;
+}
+
+void cache_hit(entry_t cache[], char host[], char uri[], int sockfd, int index) {
+   printf("Serving %s %s from cache\r\n", host, uri);
+   fflush(stdout);
+   write(sockfd, cache[index].response, cache[index].resp_len);
+   close(sockfd);
+}
+
+void evict_cache(entry_t cache[], int index) {
+   char tmp_uri[HOST_LEN];
+   extract_uri(cache[index].request, tmp_uri);
+
+   char tmp_host[HOST_LEN];
+   extract_host(cache[index].request, tmp_host);
+
+   printf("Evicting %s %s from cache\r\n", tmp_host, tmp_uri);
+   fflush(stdout);
+
+   cache[index].req_len  = 0;
+   cache[index].resp_len = 0;
+   cache[index].count    = 0;
+   memset(cache[index].request,  0, sizeof(cache[index].request));
+   memset(cache[index].response, 0, sizeof(cache[index].response));
 }
 
 int find_empty_or_lru(entry_t cache[]) {
