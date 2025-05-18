@@ -38,7 +38,8 @@ int is_full(entry_t cache[]);
 int find_empty_or_lru(entry_t cache[]);
 void cache_hit(entry_t cache[], char host[], char uri[], int sockfd, int index);
 void evict_cache(entry_t cache[], int index);
-void copy_to_cache(entry_t *entry, int client_fd, int server_fd, char *request_buf, int request_len, char *resp_hdr, int hdr_len, long content_len, long *use_counter, char *host, char *uri);
+void copy_to_cache(entry_t *entry, int client_fd, int server_fd, char *request_buf, int request_len, 
+   char *resp_hdr, int hdr_len, long content_len, long *use_counter, char *host, char *uri);
 int valid_caching(char *hdr, char *host, char *uri);
 int extract_cache_control(char *header, char *control);
 
@@ -175,7 +176,9 @@ void evict_cache(entry_t cache[], int index) {
 }
 
 //A helper function that copy the request and response to cache
-void copy_to_cache(entry_t *entry, int client_fd, int server_fd, char *request_buf, int request_len, char *resp_hdr, int hdr_len, long content_len, long *use_counter, char *host, char *uri) {
+void copy_to_cache(entry_t *entry, int client_fd, int server_fd, char *request_buf, int request_len, 
+   char *resp_hdr, int hdr_len, long content_len, long *use_counter, char *host, char *uri) {
+
    if(valid_caching(resp_hdr, host, uri) && request_len < REQUEEST_MAX && content_len <= RESPONSE_SIZE - hdr_len) {
       //Store the request and response
       memcpy(entry->request, request_buf, request_len);
@@ -201,17 +204,22 @@ void copy_to_cache(entry_t *entry, int client_fd, int server_fd, char *request_b
          //Relay the response to client if cache restriction is not followed
          relay_response(server_fd, client_fd, content_len);
     }
+
 }
 
+//A function that determines whether current response can be cached
 int valid_caching(char *hdr, char *host, char *uri) {
+   //Extract cache control header
    char cache_control[HOST_LEN];
    int has_header = extract_cache_control(hdr, cache_control);
+   //Can cache if doesn't have this header
    if(!has_header){
       return 1;
-   } 
+   }
+   //Loop through the string in this header, divided by comma
    char *start = cache_control;
    while(start) {
-      
+      //Ignore the space
       if(*start == ' '){
          start++;
          continue;
@@ -223,6 +231,7 @@ int valid_caching(char *hdr, char *host, char *uri) {
       } else {
          len = strlen(start);
       }
+      //Find key words, can't cache if found
       if((len == 7  && strncasecmp(start, "private", 7) == 0) ||
          (len == 8  && strncasecmp(start, "no-store", 8) == 0) ||
          (len == 8  && strncasecmp(start, "no-cache", 8) == 0) ||
@@ -236,8 +245,10 @@ int valid_caching(char *hdr, char *host, char *uri) {
       if(!comma) {
          break;
       }
+      //Go to next sub string
       start = comma + 1;
    }
+   //Can cache if no keyword found
    return 1;
 }
 
@@ -347,7 +358,7 @@ int extract_host(char request[], char host[]) {
    }
    return 0;
 }
-
+//Find cache control header, and store the string in this header to control
 int extract_cache_control(char *header, char *control) {
    char *end_of_headers = strstr(header, "\r\n\r\n");
    char *line = header;
