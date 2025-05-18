@@ -211,6 +211,7 @@ int valid_caching(char *hdr, char *host, char *uri) {
    } 
    char *start = cache_control;
    while(start) {
+      
       if(*start == ' '){
          start++;
          continue;
@@ -226,8 +227,8 @@ int valid_caching(char *hdr, char *host, char *uri) {
          (len == 8  && strncasecmp(start, "no-store", 8) == 0) ||
          (len == 8  && strncasecmp(start, "no-cache", 8) == 0) ||
          (len == 9  && strncasecmp(start, "max-age=0", 9) == 0) ||
-         (len ==13  && strncasecmp(start, "must-revalidate", 13) == 0) ||
-         (len ==15  && strncasecmp(start, "proxy-revalidate", 15) == 0)) {
+         (len ==15  && strncasecmp(start, "must-revalidate", 15) == 0) ||
+         (len ==16  && strncasecmp(start, "proxy-revalidate", 16) == 0)) {
          printf("Not caching %s %s\r\n", host, uri);
          fflush(stdout);
          return 0;

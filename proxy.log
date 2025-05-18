@@ -1,4 +1,4 @@
 Accepted
 Request tail Proxy-Connection: Keep-Alive
-GETting unimelb-comp30023-2025.cloud.edu.au http://unimelb-comp30023-2025.cloud.edu.au/gen/10000
-Response body length 10000
+GETting unimelb-comp30023-2025.cloud.edu.au http://unimelb-comp30023-2025.cloud.edu.au/a?cache-control=must-revalidate
+Response body length 1
