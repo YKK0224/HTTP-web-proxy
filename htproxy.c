@@ -13,6 +13,7 @@
 #define CACHE_SIZE 10
 #define RESPONSE_SIZE 100*1024
 #define REQUEEST_MAX 2000
+#define BODY_LEN 4096
 
 typedef struct {
   char request[REQUEEST_MAX];
@@ -71,9 +72,9 @@ int main(int argc, char** argv) {
       //Print the request tail
       print_tail(request_buffer, request_len);
       //Extracts host and uri from request header
-      char host[HOST_LEN];
+      char host[HOST_LEN + 1];
       extract_host(request_buffer, host);
-      char uri[HOST_LEN];
+      char uri[HOST_LEN + 1];
       extract_uri(request_buffer, uri);
 
       //If cacheable
@@ -107,7 +108,8 @@ int main(int argc, char** argv) {
          printf("Response body length %ld\r\n", content_len);
          fflush(stdout);
          //Cache the response if eligible
-         copy_to_cache(&cache[store_index], sockfd, server_sockfd, request_buffer, request_len, response_hdr, hdr_len, content_len, &use_counter, host, uri);
+         copy_to_cache(&cache[store_index], sockfd, server_sockfd, request_buffer, request_len, 
+                        response_hdr, hdr_len, content_len, &use_counter, host, uri);
 
          close(server_sockfd);
          close(sockfd);
@@ -120,7 +122,7 @@ int main(int argc, char** argv) {
       int server_sockfd = create_client_socket(host, SERVER_PORT);
       write(server_sockfd, request_buffer, request_len);
 
-      char response_hdr[MAX_HEADER_SIZE];
+      char response_hdr[MAX_HEADER_SIZE + 1];
       int hdr_len = 0;
       read_header(server_sockfd, response_hdr, &hdr_len, sizeof(response_hdr));
       write(sockfd, response_hdr, hdr_len);
@@ -236,8 +238,8 @@ int valid_caching(char *hdr, char *host, char *uri) {
          (len == 8  && strncasecmp(start, "no-store", 8) == 0) ||
          (len == 8  && strncasecmp(start, "no-cache", 8) == 0) ||
          (len == 9  && strncasecmp(start, "max-age=0", 9) == 0) ||
-         (len ==15  && strncasecmp(start, "must-revalidate", 15) == 0) ||
-         (len ==16  && strncasecmp(start, "proxy-revalidate", 16) == 0)) {
+         (len == 15  && strncasecmp(start, "must-revalidate", 15) == 0) ||
+         (len == 16  && strncasecmp(start, "proxy-revalidate", 16) == 0)) {
          printf("Not caching %s %s\r\n", host, uri);
          fflush(stdout);
          return 0;
@@ -414,7 +416,8 @@ long extract_content_length(char *header) {
 
 //Relay the reponse after extracting the response header
 void relay_response(int server_fd, int client_fd, long content_len) {
-    char buf[4096];
+   //A buffer is used to read and write in big chunks, avoid overhead of switch
+    char buf[BODY_LEN];
     long remaining = content_len;
 
     while (remaining > 0) {
@@ -433,6 +436,7 @@ void relay_response(int server_fd, int client_fd, long content_len) {
       remaining -= n;
    }
 }
+
 //Creates a listening socket
 int create_listening_socket(char* port) {
    int sockfd, re = 1, s;
