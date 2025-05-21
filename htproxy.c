@@ -443,7 +443,7 @@ int create_listening_socket(char* port) {
    struct addrinfo hints, *res, *rp;
 
    memset(&hints, 0, sizeof hints);
-   hints.ai_family = AF_UNSPEC;
+   hints.ai_family = AF_INET6;
    hints.ai_socktype = SOCK_STREAM;
    hints.ai_flags = AI_PASSIVE;
 
@@ -489,7 +489,7 @@ int create_client_socket(char* host, char* port) {
    struct addrinfo hints, *servinfo, *rp;
 
    memset(&hints, 0, sizeof hints);
-   hints.ai_family = AF_UNSPEC;
+   hints.ai_family = AF_INET6;
    hints.ai_socktype = SOCK_STREAM;
    hints.ai_flags = 0;
 
