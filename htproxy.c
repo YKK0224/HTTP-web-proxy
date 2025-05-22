@@ -6,6 +6,8 @@
 #include <netdb.h>         
 #include <sys/socket.h>     
 #include <netinet/in.h>
+#include <time.h>
+
 #define BACKLOG 10
 #define HOST_LEN 255
 #define SERVER_PORT "80"
@@ -22,6 +24,12 @@ typedef struct {
   int resp_len;
   
   long count;
+
+  char   host[HOST_LEN+1];
+  char   uri[HOST_LEN+1];
+  time_t timestamp;  //time when it got into the cache
+  int    max_age;
+  int    valid; 
 } entry_t;
 
 int create_listening_socket(char* port);
@@ -119,6 +127,29 @@ int main(int argc, char** argv) {
       printf("GETting %s %s\r\n", host, uri);
       fflush(stdout);
 
+      for (int i = 0; i < CACHE_SIZE; i++) {
+         if (cache[i].valid
+         && strcmp(cache[i].host, host) == 0
+         && strcmp(cache[i].uri,  uri ) == 0) {
+
+            time_t now = time(NULL);
+            if (cache[i].max_age >= 0
+               && now - cache[i].timestamp > cache[i].max_age) {
+                  printf("Stale entry for %s %s\r\n",
+                        cache[i].host, cache[i].uri);
+                  fflush(stdout);
+                  break;  //When expried, break
+            }
+            //When not expired, continue
+            printf("Serving %s %s from cache\r\n",
+                     cache[i].host, cache[i].uri);
+            fflush(stdout);
+            write(sockfd, cache[i].response, cache[i].resp_len);
+            close(sockfd);
+            goto next_request;
+         }
+      }
+
       int server_sockfd = create_client_socket(host, SERVER_PORT);
       write(server_sockfd, request_buffer, request_len);
 
@@ -133,6 +164,9 @@ int main(int argc, char** argv) {
       relay_response(server_sockfd, sockfd, content_len);
       close(server_sockfd);
       close(sockfd);
+   
+      next_request:
+         ;
    }
    return 0;
 }
@@ -175,6 +209,9 @@ void evict_cache(entry_t cache[], int index) {
    cache[index].count = 0;
    memset(cache[index].request, 0, sizeof(cache[index].request));
    memset(cache[index].response, 0, sizeof(cache[index].response));
+
+   //Mark it as not working it it has been kicked out 
+   cache[index].valid = 0;
 }
 
 //A helper function that copy the request and response to cache
@@ -182,11 +219,31 @@ void copy_to_cache(entry_t *entry, int client_fd, int server_fd, char *request_b
    char *resp_hdr, int hdr_len, long content_len, long *use_counter, char *host, char *uri) {
 
    if(valid_caching(resp_hdr, host, uri) && request_len < REQUEEST_MAX && content_len <= RESPONSE_SIZE - hdr_len) {
+     
+      //Saving host and uri
+      memcpy(entry->host, host, strlen(host) + 1);
+      memcpy(entry->uri , uri , strlen(uri ) + 1);
+
+      //Saving the timestamp
+      entry->timestamp = time(NULL);
+
+      //Make the max_age as -1
+      entry->max_age   = -1;
+      {
+         char control[HOST_LEN + 1];
+         if (extract_cache_control(resp_hdr, control)) {
+            char *ma = strcasestr(control, "max-age=");
+            if (ma) entry->max_age = atoi(ma + strlen("max-age="));
+         }
+      }
+     
       //Store the request and response
       memcpy(entry->request, request_buf, request_len);
       entry->req_len = request_len;
       memcpy(entry->response, resp_hdr, hdr_len);
       int total_len = hdr_len;
+
+
       //Read the following response body from server, and stores in cache
       long remaining = content_len;
       while (remaining > 0 && total_len < RESPONSE_SIZE) {
@@ -199,9 +256,12 @@ void copy_to_cache(entry_t *entry, int client_fd, int server_fd, char *request_b
          total_len += n;
          remaining -= n;
         }
-        //Update the count for finding lru
-        entry->resp_len = total_len;
-        entry->count = ++(*use_counter);
+         //Update the count for finding lru
+         entry->resp_len = total_len;
+         entry->count = ++(*use_counter);
+
+         //Make the cache as working 
+         entry->valid = 1;
       } else {
          //Relay the response to client if cache restriction is not followed
          relay_response(server_fd, client_fd, content_len);
