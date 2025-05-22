@@ -28,7 +28,7 @@ typedef struct {
   char   host[HOST_LEN+1];
   char   uri[HOST_LEN+1];
   time_t timestamp;  //time when it got into the cache
-  int    max_age;
+  int    max_age;    //From cache-control
   int    valid; 
 } entry_t;
 
@@ -47,12 +47,18 @@ int is_full(entry_t cache[]);
 int find_empty_or_lru(entry_t cache[]);
 void cache_hit(entry_t cache[], char host[], char uri[], int sockfd, int index);
 void evict_cache(entry_t cache[], int index);
-void copy_to_cache(entry_t *entry, int client_fd, int server_fd, char *request_buf, int request_len, 
-   char *resp_hdr, int hdr_len, long content_len, long *use_counter, char *host, char *uri);
+void copy_to_cache(entry_t *entry, int client_fd, int server_fd, 
+                  char *request_buf, int request_len, 
+                  char *resp_hdr, int hdr_len, long content_len, 
+                  long *use_counter, char *host, char *uri);
 int valid_caching(char *hdr, char *host, char *uri);
 int extract_cache_control(char *header, char *control);
 
 int main(int argc, char** argv) {
+   if (argc < 3) {
+        fprintf(stderr, "Usage: %s -p port [-c]\n", argv[0]);
+        return 1;
+    }
    //Read the port number from command line and create a listening socket
    char* port = argv[2];
    int listening_sockfd = create_listening_socket(port);
@@ -60,9 +66,14 @@ int main(int argc, char** argv) {
    entry_t cache[CACHE_SIZE];
    long use_counter = 0;
    for(int i = 0; i < CACHE_SIZE; i++) {
-      cache[i].count = 0;
-      cache[i].req_len = 0;
-      cache[i].resp_len = 0;
+      cache[i].count     = 0;
+        cache[i].req_len   = 0;
+        cache[i].resp_len  = 0;
+        cache[i].valid     = 0;
+        cache[i].max_age   = -1;
+        cache[i].timestamp = 0;
+        cache[i].host[0]   = '\0';
+        cache[i].uri[0]    = '\0';
    }
 
    while(1) {
@@ -87,6 +98,23 @@ int main(int argc, char** argv) {
 
       //If cacheable
       if(argc == 4 && request_len < REQUEEST_MAX) {
+         //Stale detection 
+         for (int i = 0; i < CACHE_SIZE; i++) {
+            if (cache[i].max_age >= 0 && now - cache[i].timestamp > cache[i].max_age) {
+               printf("Stale entry for %s %s\n", cache[i].host, cache[i].uri);
+                        fflush(stdout);
+                        cache[i].valid = 0;
+                        break;
+            }
+
+            //Serve from cache
+                    printf("Serving %s %s from cache\n", cache[i].host, cache[i].uri);
+                    fflush(stdout);
+                    write(sockfd, cache[i].response, cache[i].resp_len);
+                    close(sockfd);
+                    goto next_request;
+
+         }
          int hit = can_cache(cache, request_buffer, request_len, &use_counter);
          //Haldle cache hit
          if(hit >= 0) {
@@ -127,29 +155,6 @@ int main(int argc, char** argv) {
       printf("GETting %s %s\r\n", host, uri);
       fflush(stdout);
 
-      for (int i = 0; i < CACHE_SIZE; i++) {
-         if (cache[i].valid
-         && strcmp(cache[i].host, host) == 0
-         && strcmp(cache[i].uri,  uri ) == 0) {
-
-            time_t now = time(NULL);
-            if (cache[i].max_age >= 0
-               && now - cache[i].timestamp > cache[i].max_age) {
-                  printf("Stale entry for %s %s\r\n",
-                        cache[i].host, cache[i].uri);
-                  fflush(stdout);
-                  break;  //When expried, break
-            }
-            //When not expired, continue
-            printf("Serving %s %s from cache\r\n",
-                     cache[i].host, cache[i].uri);
-            fflush(stdout);
-            write(sockfd, cache[i].response, cache[i].resp_len);
-            close(sockfd);
-            goto next_request;
-         }
-      }
-
       int server_sockfd = create_client_socket(host, SERVER_PORT);
       write(server_sockfd, request_buffer, request_len);
 
@@ -165,7 +170,7 @@ int main(int argc, char** argv) {
       close(server_sockfd);
       close(sockfd);
    
-      next_request:
+   next_request:
          ;
    }
    return 0;
