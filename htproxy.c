@@ -132,7 +132,6 @@ int main(int argc, char** argv) {
                printf("Stale entry for %s %s\n", host, uri);
                fflush(stdout);
                cache[hit].valid = 0;
-               evict_cache(cache, hit);
             } else {
                //Serve from cache
                //printf("Serving %s %s from cache\n", cache[i].host, cache[i].uri);
@@ -270,8 +269,10 @@ void copy_to_cache(entry_t *entry, int client_fd, int server_fd, char *request_b
    if (!valid_caching(resp_hdr, host, uri)
      || request_len >= REQUEEST_MAX
      || content_len > RESPONSE_SIZE - hdr_len) {
-        relay_response(server_fd, client_fd, content_len);
-        return;
+      
+      evict_cache((entry_t*)entry, 0);
+      relay_response(server_fd, client_fd, content_len);
+      return;
    }
 
    if(valid_caching(resp_hdr, host, uri) && request_len < REQUEEST_MAX && content_len <= RESPONSE_SIZE - hdr_len) {
