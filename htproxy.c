@@ -1,3 +1,5 @@
+#define _GNU_SOURCE
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,7 +18,7 @@
 #define RESPONSE_SIZE 100*1024
 #define REQUEEST_MAX 2000
 #define BODY_LEN 4096
-#define _GNU_SOURCE
+
 
 typedef struct {
   char request[REQUEEST_MAX];
@@ -67,6 +69,8 @@ int main(int argc, char** argv) {
    //Create and initialise a cache for requests
    entry_t cache[CACHE_SIZE];
    long use_counter = 0;
+
+   //Initialising each value
    for(int i = 0; i < CACHE_SIZE; i++) {
       cache[i].count     = 0;
       cache[i].req_len   = 0;
@@ -92,10 +96,13 @@ int main(int argc, char** argv) {
 
       char request_buffer[MAX_HEADER_SIZE];
       int request_len = 0;
+
       //Read the request
       read_header(sockfd, request_buffer, &request_len, sizeof(request_buffer));
+
       //Print the request tail
       print_tail(request_buffer, request_len);
+
       //Extracts host and uri from request header
       char host[HOST_LEN + 1];
       extract_host(request_buffer, host);
@@ -104,23 +111,32 @@ int main(int argc, char** argv) {
 
       //If cacheable
       if(argc == 4 && request_len < REQUEEST_MAX) {
+         
+         int hit = -1;
+
          //Stale detection 
          for (int i = 0; i < CACHE_SIZE; i++) {
             if(cache[i].valid && strcmp(cache[i].host,host) == 0 && strcmp(cache[i].uri,uri) == 0){
-               time_t now = time(NULL);
-               if(cache[i].max_age >= 0 && now - cache[i].timestamp > cache[i].max_age){
-                  printf("Stale entry for %s %s\n",cache[i].host,cache[i].uri);
-                  fflush(stdout);
-                  cache[i].valid = 0;
-                  break;
-               }
+               hit = i;
+               break;
+            }
+         }
 
-            //Serve from cache
-            printf("Serving %s %s from cache\n", cache[i].host, cache[i].uri);
-            fflush(stdout);
-            write(sockfd, cache[i].response, cache[i].resp_len);
-            close(sockfd);
-            goto next_request;
+         if (hit >= 0) {
+            time_t now = time(NULL);
+            if(cache[i].max_age >= 0 && now - cache[i].timestamp > cache[i].max_age){
+               //Expried 
+               printf("Stale entry for %s %s\n",cache[i].host,cache[i].uri);
+               fflush(stdout);
+               cache[i].valid = 0;
+               break;
+            } else {
+               //Serve from cache
+               printf("Serving %s %s from cache\n", cache[i].host, cache[i].uri);
+               fflush(stdout);
+               write(sockfd, cache[i].response, cache[i].resp_len);
+               close(sockfd);
+               goto next_request;
 
             }
          }
@@ -134,11 +150,13 @@ int main(int argc, char** argv) {
          }
          */
 
+         if (is_full(cache)) {
+                int ev = find_empty_or_lru(cache);
+                evict_cache(cache, ev);
+         }
+
          //Evict the least recent used entry if cache is full
          int store_index = find_empty_or_lru(cache);
-         if(is_full(cache)) {
-            evict_cache(cache, store_index);
-         }
 
          printf("GETting %s %s\r\n", host, uri);
          fflush(stdout);
@@ -152,10 +170,12 @@ int main(int argc, char** argv) {
          int hdr_len = 0;
          read_header(server_sockfd, response_hdr, &hdr_len, sizeof(response_hdr));
          write(sockfd, response_hdr, hdr_len);
+         
          //Extract content length
          long content_len = extract_content_length(response_hdr);
          printf("Response body length %ld\r\n", content_len);
          fflush(stdout);
+
          //Cache the response if eligible
          copy_to_cache(&cache[store_index], sockfd, server_sockfd, request_buffer, request_len, 
                         response_hdr, hdr_len, content_len, &use_counter, host, uri);
@@ -214,19 +234,23 @@ void cache_hit(entry_t cache[], char host[], char uri[], int sockfd, int index) 
 //A helper function that evicts a least recent used entry
 void evict_cache(entry_t cache[], int index) {
    char tmp_uri[HOST_LEN];
+   char temp_hose[HOST_LEN];
    extract_uri(cache[index].request, tmp_uri);
-
-   char tmp_host[HOST_LEN];
    extract_host(cache[index].request, tmp_host);
+
    //Print eviction information
    printf("Evicting %s %s from cache\r\n", tmp_host, tmp_uri);
    fflush(stdout);
+
    //Clean the entry
    cache[index].req_len = 0;
    cache[index].resp_len = 0;
    cache[index].count = 0;
+
+   /*
    memset(cache[index].request, 0, sizeof(cache[index].request));
    memset(cache[index].response, 0, sizeof(cache[index].response));
+   */
 
    //Mark it as not working it it has been kicked out 
    cache[index].valid = 0;
@@ -235,6 +259,14 @@ void evict_cache(entry_t cache[], int index) {
 //A helper function that copy the request and response to cache
 void copy_to_cache(entry_t *entry, int client_fd, int server_fd, char *request_buf, int request_len, 
    char *resp_hdr, int hdr_len, long content_len, long *use_counter, char *host, char *uri) {
+
+
+   if (!valid_caching(resp_hdr, host, uri)
+     || request_len >= REQUEEST_MAX
+     || content_len > RESPONSE_SIZE - hdr_len) {
+        relay_response(server_fd, client_fd, content_len);
+        return;
+   }
 
    if(valid_caching(resp_hdr, host, uri) && request_len < REQUEEST_MAX && content_len <= RESPONSE_SIZE - hdr_len) {
      
@@ -291,7 +323,8 @@ void copy_to_cache(entry_t *entry, int client_fd, int server_fd, char *request_b
 //A function that determines whether current response can be cached
 int valid_caching(char *hdr, char *host, char *uri) {
    //Extract cache control header
-   char cache_control[HOST_LEN];
+   char cache_control[HOST_LEN + 1];
+
    int has_header = extract_cache_control(hdr, cache_control);
    //Can cache if doesn't have this header
    if(!has_header){
@@ -312,6 +345,7 @@ int valid_caching(char *hdr, char *host, char *uri) {
       } else {
          len = strlen(start);
       }
+
       //Find key words, can't cache if found
       if((len == 7  && strncasecmp(start, "private", 7) == 0) ||
          (len == 8  && strncasecmp(start, "no-store", 8) == 0) ||
@@ -344,8 +378,8 @@ int find_empty_or_lru(entry_t cache[]) {
       }
       //Finding least recent used index
       if(cache[i].count < lru) {
-         index = i;
          lru = cache[i].count;
+         index = i;
       }
    }
    return index;
@@ -448,7 +482,7 @@ int extract_cache_control(char *header, char *control) {
       if (!next) {
          break;
       }
-      size_t linelen = next - line;
+      //size_t linelen = next - line;
       if (linelen >= 15 && strncasecmp(line, "Cache-Control: ", 15) == 0) {
          char *val = line + 15;
          size_t copylen = next - val;
