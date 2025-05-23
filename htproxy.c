@@ -132,6 +132,7 @@ int main(int argc, char** argv) {
                printf("Stale entry for %s %s\n", host, uri);
                fflush(stdout);
                cache[hit].valid = 0;
+               evict_cache(cache, hit);
             } else {
                //Serve from cache
                //printf("Serving %s %s from cache\n", cache[i].host, cache[i].uri);
