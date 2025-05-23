@@ -269,10 +269,8 @@ void copy_to_cache(entry_t *entry, int client_fd, int server_fd, char *request_b
    if (!valid_caching(resp_hdr, host, uri)
      || request_len >= REQUEEST_MAX
      || content_len > RESPONSE_SIZE - hdr_len) {
-      
-      evict_cache((entry_t*)entry, 0);
-      relay_response(server_fd, client_fd, content_len);
-      return;
+        relay_response(server_fd, client_fd, content_len);
+        return;
    }
 
    if(valid_caching(resp_hdr, host, uri) && request_len < REQUEEST_MAX && content_len <= RESPONSE_SIZE - hdr_len) {
