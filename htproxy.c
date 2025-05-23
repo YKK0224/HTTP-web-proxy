@@ -189,6 +189,7 @@ int main(int argc, char** argv) {
 }
 
 
+/*
 //A helper function that examines the cache. Return 1 if there is a hit, -1 if miss. 
 int can_cache(entry_t cache[], char request[], int request_len, long *count) {
    for(int i = 0; i < CACHE_SIZE; i++) {
@@ -596,3 +597,217 @@ int create_client_socket(char* host, char* port) {
    freeaddrinfo(servinfo);
    return sockfd;
  }
+
+ */
+
+ int create_listening_socket(char* port) {
+    int sockfd, opt = 1;
+    struct addrinfo hints, *res, *rp;
+    memset(&hints, 0, sizeof(hints));
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    hints.ai_flags = AI_PASSIVE;
+    if (getaddrinfo(NULL, port, &hints, &res) != 0) exit(1);
+    for (rp = res; rp; rp = rp->ai_next) {
+        sockfd = socket(rp->ai_family, rp->ai_socktype, rp->ai_protocol);
+        if (sockfd < 0) continue;
+        setsockopt(sockfd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
+        if (bind(sockfd, rp->ai_addr, rp->ai_addrlen) == 0) break;
+        close(sockfd);
+    }
+    if (!rp) exit(1);
+    freeaddrinfo(res);
+    if (listen(sockfd, BACKLOG) < 0) exit(1);
+    return sockfd;
+}
+
+int create_client_socket(char* host, char* port) {
+    int sockfd;
+    struct addrinfo hints, *res, *rp;
+    memset(&hints, 0, sizeof(hints));
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    if (getaddrinfo(host, port, &hints, &res) != 0) exit(1);
+    for (rp = res; rp; rp = rp->ai_next) {
+        sockfd = socket(rp->ai_family, rp->ai_socktype, rp->ai_protocol);
+        if (sockfd < 0) continue;
+        if (connect(sockfd, rp->ai_addr, rp->ai_addrlen) == 0) break;
+        close(sockfd);
+    }
+    if (!rp) exit(1);
+    freeaddrinfo(res);
+    return sockfd;
+}
+
+void read_header(int sockfd, char buf[], int *len, int max_len) {
+    *len = 0;
+    char c;
+    while (read(sockfd, &c, 1) == 1) {
+        if (*len < max_len - 1) buf[(*len)++] = c;
+        if (*len >= 4 && buf[*len-1]=='\n' && buf[*len-2]=='\r' && buf[*len-3]=='\n' && buf[*len-4]=='\r') break;
+    }
+    buf[*len] = '\0';
+}
+
+void print_tail(char request[], int len) {
+    int idx = 0;
+    for (int i = len-4; i > 0; i--) {
+        if (request[i]=='\n' && request[i-1]=='\r') { idx = i+1; break; }
+    }
+    printf("Request tail "); fflush(stdout);
+    fwrite(request+idx, 1, len-idx-2, stdout);
+    printf("\n"); fflush(stdout);
+}
+
+int extract_host(char request[], char host[]) {
+    char *eoh = strstr(request, "\r\n\r\n");
+    for (char *p = request; p < eoh; p = strstr(p, "\r\n") + 2) {
+        if (strncasecmp(p, "Host: ", 6) == 0) {
+            p += 6;
+            int l = strstr(p, "\r\n") - p;
+            memcpy(host, p, l);
+            host[l] = '\0';
+            return 1;
+        }
+    }
+    return 0;
+}
+
+void extract_uri(char *request, char *uri) {
+    char *s = strchr(request, ' ') + 1;
+    char *e = strchr(s, ' ');
+    int l = e - s;
+    memcpy(uri, s, l);
+    uri[l] = '\0';
+}
+
+long extract_content_length(char *header) {
+    char *eoh = strstr(header, "\r\n\r\n");
+    for (char *p = header; p < eoh; p = strstr(p, "\r\n") + 2) {
+        if (strncasecmp(p, "Content-Length: ", 16) == 0) {
+            return atol(p + 16);
+        }
+    }
+    return -1;
+}
+
+void relay_response(int server_fd, int client_fd, long content_len) {
+    char buf[BODY_LEN];
+    long rem = content_len;
+    while (rem > 0) {
+        int to_read = rem < sizeof(buf) ? rem : sizeof(buf);
+        int n = read(server_fd, buf, to_read);
+        if (n <= 0) break;
+        write(client_fd, buf, n);
+        rem -= n;
+    }
+}
+
+int can_cache(entry_t cache[], char request[], int req_len, long *count) {
+    for (int i = 0; i < CACHE_SIZE; i++) {
+        if (cache[i].req_len == req_len && !memcmp(cache[i].request, request, req_len)) {
+            cache[i].count = ++(*count);
+            return i;
+        }
+    }
+    return -1;
+}
+
+int is_full(entry_t cache[]) {
+    for (int i = 0; i < CACHE_SIZE; i++) if (!cache[i].valid) return 0;
+    return 1;
+}
+
+int find_empty_or_lru(entry_t cache[]) {
+    int idx = 0;
+    long lm = cache[0].count;
+    for (int i = 1; i < CACHE_SIZE; i++) {
+        if (!cache[i].valid) return i;
+        if (cache[i].count < lm) { lm = cache[i].count; idx = i; }
+    }
+    return idx;
+}
+
+void cache_hit(entry_t cache[], char host[], char uri[], int sockfd, int index) {
+    printf("Serving %s %s from cache\n", host, uri); fflush(stdout);
+    write(sockfd, cache[index].response, cache[index].resp_len);
+    close(sockfd);
+}
+
+void evict_cache(entry_t cache[], int index) {
+    printf("Evicting %s %s from cache\n", cache[index].host, cache[index].uri); fflush(stdout);
+    cache[index].valid = 0;
+}
+
+void copy_to_cache(entry_t *entry, int client_fd, int server_fd,
+                   char *request_buf, int request_len,
+                   char *resp_hdr, int hdr_len, long content_len,
+                   long *use_counter, char *host, char *uri) {
+    if (valid_caching(resp_hdr, host, uri)
+        && request_len < REQUEST_MAX
+        && content_len <= RESPONSE_SIZE - hdr_len) {
+        /* Metadata */
+        memcpy(entry->host, host, strlen(host) + 1);
+        memcpy(entry->uri,  uri,  strlen(uri ) + 1);
+        entry->timestamp = time(NULL);
+        entry->max_age   = -1;
+        char control[HOST_LEN+1];
+        if (extract_cache_control(resp_hdr, control)) {
+            char *ma = strcasestr(control, "max-age=");
+            if (ma) entry->max_age = atoi(ma + strlen("max-age="));
+        }
+        /* Header + body */
+        memcpy(entry->request, request_buf, request_len);
+        entry->req_len = request_len;
+        memcpy(entry->response, resp_hdr, hdr_len);
+        int total = hdr_len;
+        long rem = content_len;
+        while (rem > 0 && total < RESPONSE_SIZE) {
+            int n = read(server_fd, entry->response + total, RESPONSE_SIZE - total);
+            if (n <= 0) break;
+            write(client_fd, entry->response + total, n);
+            total += n; rem -= n;
+        }
+        entry->resp_len = total;
+        entry->count    = ++(*use_counter);
+        entry->valid    = 1;
+    } else {
+        relay_response(server_fd, client_fd, content_len);
+    }
+}
+
+int valid_caching(char *hdr, char *host, char *uri) {
+    char control[HOST_LEN];
+    if (!extract_cache_control(hdr, control)) return 1;
+    char *p = control;
+    while (p) {
+        while (*p == ' ') p++;
+        char *c = strchr(p, ',');
+        int len = c ? c - p : strlen(p);
+        if ((len==7  && strncasecmp(p,"private",7)==0) ||
+            (len==8  && strncasecmp(p,"no-store",8)==0) ||
+            (len==8  && strncasecmp(p,"no-cache",8)==0) ||
+            (len==9  && strncasecmp(p,"max-age=0",9)==0) ||
+            (len==15 && strncasecmp(p,"must-revalidate",15)==0) ||
+            (len==16 && strncasecmp(p,"proxy-revalidate",16)==0)) {
+            printf("Not caching %s %s\n", host, uri); fflush(stdout);
+            return 0;
+        }
+        if (!c) break;
+        p = c + 1;
+    }
+    return 1;
+}
+
+int extract_cache_control(char *header, char *control) {
+    char *eoh = strstr(header, "\r\n\r\n");
+    for (char *p = header; p < eoh; p = strstr(p, "\r\n") + 2) {
+        if (strncasecmp(p, "Cache-Control: ", 15)==0) {
+            p += 15;
+            int l = strstr(p, "\r\n") - p;
+            memcpy(control, p, l); control[l] = '\0';
+            return 1;
+        }
+    }
+    return 0;
+}
