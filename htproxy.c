@@ -115,6 +115,7 @@ int main(int argc, char** argv) {
       //If cacheable
       if(argc == 4 && request_len < REQUEEST_MAX) {
          int hit = -1;
+         int stale_flag = 0;
 
          //Stale detection 
          for (int i = 0; i < CACHE_SIZE; ++i) {
@@ -133,6 +134,7 @@ int main(int argc, char** argv) {
                printf("Stale entry for %s %s\n", host, uri);
                fflush(stdout);
                cache[hit].valid = 0;
+               stale_flag = 1;
             } else {
                //Serve from cache
                //printf("Serving %s %s from cache\n", cache[i].host, cache[i].uri);
@@ -186,6 +188,12 @@ int main(int argc, char** argv) {
             fflush(stdout);
          }
          */
+
+         if (hit >= 0 && stale_flag) {
+            if (content_len > RESPONSE_SIZE - hdr_len) {
+               evict_cache(cache, hit);
+            }
+         }
          
 
          //Cache the response if eligible
