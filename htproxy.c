@@ -63,6 +63,7 @@ int main(int argc, char** argv) {
         fprintf(stderr, "Usage: %s -p port [-c]\n", argv[0]);
         exit(EXIT_FAILURE);
     }
+
    //Read the port number from command line and create a listening socket
    char* port = argv[2];
    int listening_sockfd = create_listening_socket(port);
@@ -78,8 +79,10 @@ int main(int argc, char** argv) {
       cache[i].valid     = 0;
       cache[i].max_age   = -1;
       cache[i].timestamp = 0;
+      /*
       cache[i].host[0]   = '\0';
       cache[i].uri[0]    = '\0';
+      */
    }
 
    while(1) {
@@ -111,11 +114,10 @@ int main(int argc, char** argv) {
 
       //If cacheable
       if(argc == 4 && request_len < REQUEEST_MAX) {
-         
          int hit = -1;
 
          //Stale detection 
-         for (int i = 0; i < CACHE_SIZE; i++) {
+         for (int i = 0; i < CACHE_SIZE; ++i) {
             if(cache[i].valid && strcmp(cache[i].host,host) == 0 && strcmp(cache[i].uri,uri) == 0){
                hit = i;
                break;
@@ -126,13 +128,15 @@ int main(int argc, char** argv) {
             time_t now = time(NULL);
             if(cache[i].max_age >= 0 && now - cache[i].timestamp > cache[i].max_age){
                //Expried 
-               printf("Stale entry for %s %s\n",cache[i].host,cache[i].uri);
+               //printf("Stale entry for %s %s\n",cache[i].host,cache[i].uri);
+               printf("Stale entry for %s %s\n", host, uri);
                fflush(stdout);
                cache[i].valid = 0;
                break;
             } else {
                //Serve from cache
-               printf("Serving %s %s from cache\n", cache[i].host, cache[i].uri);
+               //printf("Serving %s %s from cache\n", cache[i].host, cache[i].uri);
+               printf("Serving %s %s from cache\n", host, uri);
                fflush(stdout);
                write(sockfd, cache[i].response, cache[i].resp_len);
                close(sockfd);
@@ -234,7 +238,7 @@ void cache_hit(entry_t cache[], char host[], char uri[], int sockfd, int index) 
 //A helper function that evicts a least recent used entry
 void evict_cache(entry_t cache[], int index) {
    char tmp_uri[HOST_LEN];
-   char temp_hose[HOST_LEN];
+   char temp_host[HOST_LEN];
    extract_uri(cache[index].request, tmp_uri);
    extract_host(cache[index].request, tmp_host);
 
@@ -482,7 +486,7 @@ int extract_cache_control(char *header, char *control) {
       if (!next) {
          break;
       }
-      //size_t linelen = next - line;
+      size_t linelen = next - line;
       if (linelen >= 15 && strncasecmp(line, "Cache-Control: ", 15) == 0) {
          char *val = line + 15;
          size_t copylen = next - val;
