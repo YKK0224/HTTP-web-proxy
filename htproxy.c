@@ -122,9 +122,8 @@ int main(int argc, char** argv) {
                hit = i;
                break;
             }
-         }
 
-         if (hit >= 0) {
+            if (hit >= 0) {
             time_t now = time(NULL);
             if(cache[i].max_age >= 0 && now - cache[i].timestamp > cache[i].max_age){
                //Expried 
@@ -144,6 +143,9 @@ int main(int argc, char** argv) {
 
             }
          }
+
+         
+      }
 
          /*
          int hit = can_cache(cache, request_buffer, request_len, &use_counter);
@@ -238,7 +240,7 @@ void cache_hit(entry_t cache[], char host[], char uri[], int sockfd, int index) 
 //A helper function that evicts a least recent used entry
 void evict_cache(entry_t cache[], int index) {
    char tmp_uri[HOST_LEN];
-   char temp_host[HOST_LEN];
+   char tmp_host[HOST_LEN];
    extract_uri(cache[index].request, tmp_uri);
    extract_host(cache[index].request, tmp_host);
 
