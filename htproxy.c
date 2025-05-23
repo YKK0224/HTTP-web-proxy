@@ -122,22 +122,22 @@ int main(int argc, char** argv) {
                hit = i;
                break;
             }
+         }
 
-            if (hit >= 0) {
+         if (hit >= 0) {
             time_t now = time(NULL);
-            if(cache[i].max_age >= 0 && now - cache[i].timestamp > cache[i].max_age){
+            if(cache[hit].max_age >= 0 && now - cache[hit].timestamp > cache[hit].max_age){
                //Expried 
                //printf("Stale entry for %s %s\n",cache[i].host,cache[i].uri);
                printf("Stale entry for %s %s\n", host, uri);
                fflush(stdout);
-               cache[i].valid = 0;
-               break;
+               cache[hit].valid = 0;
             } else {
                //Serve from cache
                //printf("Serving %s %s from cache\n", cache[i].host, cache[i].uri);
                printf("Serving %s %s from cache\n", host, uri);
                fflush(stdout);
-               write(sockfd, cache[i].response, cache[i].resp_len);
+               write(sockfd, cache[hit].response, cache[hit].resp_len);
                close(sockfd);
                goto next_request;
 
@@ -145,7 +145,6 @@ int main(int argc, char** argv) {
          }
 
          
-      }
 
          /*
          int hit = can_cache(cache, request_buffer, request_len, &use_counter);
@@ -157,8 +156,8 @@ int main(int argc, char** argv) {
          */
 
          if (is_full(cache)) {
-                int ev = find_empty_or_lru(cache);
-                evict_cache(cache, ev);
+                int evict = find_empty_or_lru(cache);
+                evict_cache(cache, evict);
          }
 
          //Evict the least recent used entry if cache is full
