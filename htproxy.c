@@ -204,7 +204,7 @@ int main(int argc, char** argv) {
          
          if (hit >= 0 && stale_flag) {
             printf("Evicting %s %s from cache\n", host, uri);
-            fflush(stdout)；
+            fflush(stdout);
          }
          
          
