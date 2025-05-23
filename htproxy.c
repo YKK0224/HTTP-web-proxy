@@ -122,26 +122,27 @@ int main(int argc, char** argv) {
             if(cache[i].valid && strcmp(cache[i].host,host) == 0 && strcmp(cache[i].uri,uri) == 0){
                hit = i;
                time_t now = time(NULL);
-            if(cache[hit].max_age >= 0 && now - cache[hit].timestamp > cache[hit].max_age){
-               //Expried 
-               //printf("Stale entry for %s %s\n",cache[i].host,cache[i].uri);
-               printf("Stale entry for %s %s\n", host, uri);
-               fflush(stdout);
-               cache[hit].valid = 0;
-            } else {
-               //Serve from cache
-               //printf("Serving %s %s from cache\n", cache[i].host, cache[i].uri);
-               printf("Serving %s %s from cache\n", host, uri);
-               fflush(stdout);
-               write(sockfd, cache[hit].response, cache[hit].resp_len);
-               close(sockfd);
-               goto next_request;
-
-            }
+               if(cache[hit].max_age >= 0 && now - cache[hit].timestamp > cache[hit].max_age){
+                  //Expried 
+                  //printf("Stale entry for %s %s\n",cache[i].host,cache[i].uri);
+                  printf("Stale entry for %s %s\n", host, uri);
+                  fflush(stdout);
+                  cache[hit].valid = 0;
+                  stale_flag = 1;
+               } else {
+                  //Serve from cache
+                  //printf("Serving %s %s from cache\n", cache[i].host, cache[i].uri);
+                  printf("Serving %s %s from cache\n", host, uri);
+                  fflush(stdout);
+                  write(sockfd, cache[hit].response, cache[hit].resp_len);
+                  close(sockfd);
+                  goto next_request;
+               }
                break;
             }
          }
 
+         /*
          if (hit >= 0) {
             time_t now = time(NULL);
             if(cache[hit].max_age >= 0 && now - cache[hit].timestamp > cache[hit].max_age){
@@ -161,6 +162,7 @@ int main(int argc, char** argv) {
 
             }
          }
+         */
 
          
 
@@ -199,10 +201,13 @@ int main(int argc, char** argv) {
          printf("Response body length %ld\r\n", content_len);
          fflush(stdout);
 
+         
          if (hit >= 0 && stale_flag) {
             printf("Evicting %s %s from cache\n", host, uri);
-            fflush(stdout);
+            fflush(stdout)；
          }
+         
+         
 
          //Cache the response if eligible
          copy_to_cache(&cache[store_index], sockfd, server_sockfd, request_buffer, request_len, 
@@ -212,6 +217,7 @@ int main(int argc, char** argv) {
          close(sockfd);
          continue;
       }
+
       //If cache is not required, directly relay the response to client
       printf("GETting %s %s\r\n", host, uri);
       fflush(stdout);
@@ -232,7 +238,7 @@ int main(int argc, char** argv) {
       close(sockfd);
    
    next_request:
-         ;
+      ;
    }
    return 0;
 }
