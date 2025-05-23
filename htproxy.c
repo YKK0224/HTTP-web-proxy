@@ -115,11 +115,29 @@ int main(int argc, char** argv) {
       //If cacheable
       if(argc == 4 && request_len < REQUEEST_MAX) {
          int hit = -1;
+         int stale_flag = 0;
 
          //Stale detection 
          for (int i = 0; i < CACHE_SIZE; ++i) {
             if(cache[i].valid && strcmp(cache[i].host,host) == 0 && strcmp(cache[i].uri,uri) == 0){
                hit = i;
+               time_t now = time(NULL);
+            if(cache[hit].max_age >= 0 && now - cache[hit].timestamp > cache[hit].max_age){
+               //Expried 
+               //printf("Stale entry for %s %s\n",cache[i].host,cache[i].uri);
+               printf("Stale entry for %s %s\n", host, uri);
+               fflush(stdout);
+               cache[hit].valid = 0;
+            } else {
+               //Serve from cache
+               //printf("Serving %s %s from cache\n", cache[i].host, cache[i].uri);
+               printf("Serving %s %s from cache\n", host, uri);
+               fflush(stdout);
+               write(sockfd, cache[hit].response, cache[hit].resp_len);
+               close(sockfd);
+               goto next_request;
+
+            }
                break;
             }
          }
@@ -180,6 +198,11 @@ int main(int argc, char** argv) {
          long content_len = extract_content_length(response_hdr);
          printf("Response body length %ld\r\n", content_len);
          fflush(stdout);
+
+         if (hit >= 0 && stale_flag) {
+            printf("Evicting %s %s from cache\n", host, uri);
+            fflush(stdout);
+         }
 
          //Cache the response if eligible
          copy_to_cache(&cache[store_index], sockfd, server_sockfd, request_buffer, request_len, 
