@@ -1,10 +1,26 @@
-all: htproxy
 
-htproxy: htproxy.o
-	gcc -Wall -o htproxy htproxy.o
+CC       := gcc
+CFLAGS   := -std=c11 -Wall -Wextra -Werror -pedantic -g
+LDFLAGS  := 
+TARGET   := htproxy
+SRCS     := htproxy.c
+OBJS     := $(SRCS:.c=.o)
 
-htproxy.o: htproxy.c
-	gcc -Wall -c htproxy.c
+.PHONY: all clean format lint
+
+all: $(TARGET)
+
+$(TARGET): $(OBJS)
+	$(CC) $(LDFLAGS) -o $@ $^
+
+%.o: %.c
+	$(CC) $(CFLAGS) -c $< -o $@
 
 clean:
-	rm -f htproxy *.o
+	rm -f $(TARGET) $(OBJS)
+
+format:
+	clang-format -i *.c *.h
+
+lint:
+	cppcheck --enable=all --inconclusive --quiet --std=c11 .
