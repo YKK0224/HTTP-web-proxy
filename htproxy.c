@@ -30,6 +30,7 @@ typedef struct {
   time_t timestamp;  //time when it got into the cache
   int    max_age;    //From cache-control
   int    valid; 
+
 } entry_t;
 
 int create_listening_socket(char* port);
@@ -55,6 +56,10 @@ int valid_caching(char *hdr, char *host, char *uri);
 int extract_cache_control(char *header, char *control);
 
 int main(int argc, char** argv) {
+   if (argc < 3) {
+        fprintf(stderr, "Usage: %s -p port [-c]\n", argv[0]);
+        exit(EXIT_FAILURE);
+    }
    //Read the port number from command line and create a listening socket
    char* port = argv[2];
    int listening_sockfd = create_listening_socket(port);
@@ -68,14 +73,19 @@ int main(int argc, char** argv) {
       cache[i].valid     = 0;
       cache[i].max_age   = -1;
       cache[i].timestamp = 0;
+      cache[i].host[0]   = '\0';
+      cache[i].uri[0]    = '\0';
    }
 
    while(1) {
       //Accept request
       struct sockaddr_storage client_addr;
-      int sockfd;
       socklen_t addr_size = sizeof(client_addr);
-      sockfd = accept(listening_sockfd, (struct sockaddr *)&client_addr, &addr_size);
+      int sockfd = accept(listening_sockfd, (struct sockaddr *)&client_addr, &addr_size);
+      if (sockfd < 0) {
+         perror("accept");
+         continue;
+      }
       printf("Accepted\r\n");
       fflush(stdout);
 
@@ -95,11 +105,12 @@ int main(int argc, char** argv) {
       if(argc == 4 && request_len < REQUEEST_MAX) {
          //Stale detection 
          for (int i = 0; i < CACHE_SIZE; i++) {
-            if(cache[i].valid && strcmp(cache[i].host,host)==0 && strcmp(cache[i].uri,uri)==0){
-               time_t now=time(NULL);
-               if(cache[i].max_age>=0 && now-cache[i].timestamp>cache[i].max_age){
-                  printf("Stale entry for %s %s\n",cache[i].host,cache[i].uri);fflush(stdout);
-                  cache[i].valid=0;
+            if(cache[i].valid && strcmp(cache[i].host,host) == 0 && strcmp(cache[i].uri,uri) == 0){
+               time_t now = time(NULL);
+               if(cache[i].max_age >= 0 && now - cache[i].timestamp > cache[i].max_age){
+                  printf("Stale entry for %s %s\n",cache[i].host,cache[i].uri);
+                  fflush(stdout);
+                  cache[i].valid = 0;
                   break;
                }
 
@@ -121,7 +132,7 @@ int main(int argc, char** argv) {
             continue;
          }
          */
-         
+
          //Evict the least recent used entry if cache is full
          int store_index = find_empty_or_lru(cache);
          if(is_full(cache)) {
@@ -238,7 +249,7 @@ void copy_to_cache(entry_t *entry, int client_fd, int server_fd, char *request_b
       {
          char control[HOST_LEN + 1];
          if (extract_cache_control(resp_hdr, control)) {
-            char *ma = strcasestr(control, "max-age=");
+            char *ma = strcasecmp(control, "max-age=");
             if (ma) entry->max_age = atoi(ma + strlen("max-age="));
          }
       }
@@ -508,16 +519,15 @@ int create_listening_socket(char* port) {
    int sockfd, re = 1, s;
    struct addrinfo hints, *res, *rp;
 
-   memset(&hints, 0, sizeof hints);
+   memset(&hints, 0, sizeof(hints));
    hints.ai_family = AF_INET6;
    hints.ai_socktype = SOCK_STREAM;
    hints.ai_flags = AI_PASSIVE;
 
    s = getaddrinfo(NULL, port, &hints, &res);
    if (s != 0) {
-      fprintf(stderr, "getaddrinfo: %s\n", gai_strerror(s));
-      exit(EXIT_FAILURE);
-  }
+      exit(1);
+   }
 
    for(rp = res; rp != NULL; rp = rp->ai_next) {
       sockfd = socket(rp->ai_family, rp->ai_socktype, rp->ai_protocol);
