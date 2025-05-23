@@ -55,10 +55,6 @@ int valid_caching(char *hdr, char *host, char *uri);
 int extract_cache_control(char *header, char *control);
 
 int main(int argc, char** argv) {
-   if (argc < 3) {
-        fprintf(stderr, "Usage: %s -p port [-c]\n", argv[0]);
-        return 1;
-    }
    //Read the port number from command line and create a listening socket
    char* port = argv[2];
    int listening_sockfd = create_listening_socket(port);
@@ -67,20 +63,19 @@ int main(int argc, char** argv) {
    long use_counter = 0;
    for(int i = 0; i < CACHE_SIZE; i++) {
       cache[i].count     = 0;
-        cache[i].req_len   = 0;
-        cache[i].resp_len  = 0;
-        cache[i].valid     = 0;
-        cache[i].max_age   = -1;
-        cache[i].timestamp = 0;
-        cache[i].host[0]   = '\0';
-        cache[i].uri[0]    = '\0';
+      cache[i].req_len   = 0;
+      cache[i].resp_len  = 0;
+      cache[i].valid     = 0;
+      cache[i].max_age   = -1;
+      cache[i].timestamp = 0;
    }
 
    while(1) {
       //Accept request
       struct sockaddr_storage client_addr;
+      int sockfd;
       socklen_t addr_size = sizeof(client_addr);
-      int sockfd = accept(listening_sockfd, (struct sockaddr *)&client_addr, &addr_size);
+      sockfd = accept(listening_sockfd, (struct sockaddr *)&client_addr, &addr_size);
       printf("Accepted\r\n");
       fflush(stdout);
 
@@ -100,27 +95,33 @@ int main(int argc, char** argv) {
       if(argc == 4 && request_len < REQUEEST_MAX) {
          //Stale detection 
          for (int i = 0; i < CACHE_SIZE; i++) {
-            if (cache[i].max_age >= 0 && now - cache[i].timestamp > cache[i].max_age) {
-               printf("Stale entry for %s %s\n", cache[i].host, cache[i].uri);
-                        fflush(stdout);
-                        cache[i].valid = 0;
-                        break;
-            }
+            if(cache[i].valid && strcmp(cache[i].host,host)==0 && strcmp(cache[i].uri,uri)==0){
+               time_t now=time(NULL);
+               if(cache[i].max_age>=0 && now-cache[i].timestamp>cache[i].max_age){
+                  printf("Stale entry for %s %s\n",cache[i].host,cache[i].uri);fflush(stdout);
+                  cache[i].valid=0;
+                  break;
+               }
 
             //Serve from cache
-                    printf("Serving %s %s from cache\n", cache[i].host, cache[i].uri);
-                    fflush(stdout);
-                    write(sockfd, cache[i].response, cache[i].resp_len);
-                    close(sockfd);
-                    goto next_request;
+            printf("Serving %s %s from cache\n", cache[i].host, cache[i].uri);
+            fflush(stdout);
+            write(sockfd, cache[i].response, cache[i].resp_len);
+            close(sockfd);
+            goto next_request;
 
+            }
          }
+
+         /*
          int hit = can_cache(cache, request_buffer, request_len, &use_counter);
          //Haldle cache hit
          if(hit >= 0) {
             cache_hit(cache, host, uri, sockfd, hit);
             continue;
          }
+         */
+         
          //Evict the least recent used entry if cache is full
          int store_index = find_empty_or_lru(cache);
          if(is_full(cache)) {
