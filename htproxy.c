@@ -425,7 +425,7 @@ void read_header(int sockfd, char buf[], int *len, int max_len) {
       (*len)++;
       if(c == '\n') {
          newline_count++;
-      } else if(c == '\r') {
+      } else{
          newline_count = 0;
       }
       if(newline_count >= 5) {
