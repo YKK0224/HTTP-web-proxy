@@ -126,7 +126,6 @@ int main(int argc, char** argv) {
             }
          }
 
-         
          if (hit >= 0) {
             time_t now = time(NULL);
             if(cache[hit].max_age >= 0 && now - cache[hit].timestamp > cache[hit].max_age){
@@ -167,6 +166,11 @@ int main(int argc, char** argv) {
          char response_hdr[MAX_HEADER_SIZE];
          int hdr_len = 0;
          read_header(server_sockfd, response_hdr, &hdr_len, sizeof(response_hdr));
+         if(hdr_len == 0 || strstr(response_hdr, "\r\n\r\n") == NULL) {
+            close(server_sockfd);
+            close(sockfd);
+            continue;
+         }
          write(sockfd, response_hdr, hdr_len);
          
          //Extract content length
@@ -180,7 +184,6 @@ int main(int argc, char** argv) {
             }
          }
          
-
          //Cache the response if eligible
          copy_to_cache(&cache[store_index], sockfd, server_sockfd, request_buffer, request_len, 
                         response_hdr, hdr_len, content_len, &use_counter, host, uri);
@@ -205,6 +208,11 @@ int main(int argc, char** argv) {
       char response_hdr[MAX_HEADER_SIZE + 1];
       int hdr_len = 0;
       read_header(server_sockfd, response_hdr, &hdr_len, sizeof(response_hdr));
+      if(hdr_len == 0 || strstr(response_hdr, "\r\n\r\n") == NULL) {
+         close(server_sockfd);
+         close(sockfd);
+         continue;
+      }
       write(sockfd, response_hdr, hdr_len);
 
       long content_len = extract_content_length(response_hdr);
