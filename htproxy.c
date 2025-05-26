@@ -80,10 +80,6 @@ int main(int argc, char** argv) {
       cache[i].valid     = 0;
       cache[i].max_age   = -1;
       cache[i].timestamp = 0;
-      /*
-      cache[i].host[0]   = '\0';
-      cache[i].uri[0]    = '\0';
-      */
    }
 
    while(1) {
@@ -135,14 +131,12 @@ int main(int argc, char** argv) {
             time_t now = time(NULL);
             if(cache[hit].max_age >= 0 && now - cache[hit].timestamp > cache[hit].max_age){
                //Expried 
-               //printf("Stale entry for %s %s\n",cache[i].host,cache[i].uri);
                printf("Stale entry for %s %s\n", host, uri);
                fflush(stdout);
                cache[hit].valid = 0;
                stale_flag = 1;
             } else {
                //Serve from cache
-               //printf("Serving %s %s from cache\n", cache[i].host, cache[i].uri);
                printf("Serving %s %s from cache\n", host, uri);
                fflush(stdout);
                write(sockfd, cache[hit].response, cache[hit].resp_len);
@@ -165,6 +159,10 @@ int main(int argc, char** argv) {
 
          //Create the socet to connect to server and acquire response
          int server_sockfd = create_client_socket(host, SERVER_PORT);
+         if(server_sockfd < 0) {
+            close(sockfd);
+            continue;
+         }
          write(server_sockfd, request_buffer, request_len);
 
          //Extracts the response header, and write to client
@@ -199,6 +197,10 @@ int main(int argc, char** argv) {
       fflush(stdout);
 
       int server_sockfd = create_client_socket(host, SERVER_PORT);
+      if(server_sockfd < 0) {
+            close(sockfd);
+            continue;
+      }
       write(server_sockfd, request_buffer, request_len);
 
       char response_hdr[MAX_HEADER_SIZE + 1];
@@ -598,7 +600,7 @@ int create_listening_socket(char* port) {
    s = getaddrinfo(NULL, port, &hints, &res);
    if (s != 0) {
       fprintf(stderr, "getaddrinfo: %s\n", gai_strerror(s));
-      exit(1);
+      return -1;
    }
 
    for(rp = res; rp != NULL; rp = rp->ai_next) {
@@ -653,7 +655,7 @@ int create_client_socket(char* host, char* port) {
    s = getaddrinfo(host, port, &hints, &servinfo);
    if (s != 0) {
       fprintf(stderr, "getaddrinfo: %s\n", gai_strerror(s));
-      exit(EXIT_FAILURE);
+      return -1;
    }
 
    for(rp = servinfo; rp != NULL; rp = rp->ai_next) {
@@ -671,8 +673,8 @@ int create_client_socket(char* host, char* port) {
 
    if(rp == NULL) {
       freeaddrinfo(servinfo);
-      fprintf(stderr, "Failed to connect here\n");
-      exit(EXIT_FAILURE);
+      fprintf(stderr, "Failed to connect server\n");
+      return -1;
    }
    freeaddrinfo(servinfo);
    return sockfd;
