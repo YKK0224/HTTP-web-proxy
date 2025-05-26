@@ -33,7 +33,7 @@ typedef struct {
   time_t timestamp;  //time when it got into the cache
   int    max_age;    //From cache-control
   int    valid; 
-  
+
 
 } entry_t;
 
@@ -615,7 +615,7 @@ int create_listening_socket(char* port) {
       exit(EXIT_FAILURE);
    }
    return sockfd;
- }
+}
 
 //Create a client socket
 int create_client_socket(char* host, char* port) {
@@ -653,4 +653,5 @@ int create_client_socket(char* host, char* port) {
    }
    freeaddrinfo(servinfo);
    return sockfd;
- }
+}
+
