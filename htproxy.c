@@ -138,7 +138,7 @@ int main(int argc, char** argv) {
             } else {
                //Serve from cache
                cache_hit(cache, host, uri, sockfd, hit);
-               //goto next_request;
+               goto next_request;
 
             }
          }
@@ -214,8 +214,8 @@ int main(int argc, char** argv) {
       close(server_sockfd);
       close(sockfd);
    
-   //next_request:
-      //;
+   next_request:
+      ;
    }
    return 0;
 }
@@ -233,6 +233,7 @@ int can_cache(entry_t cache[], char request[], int request_len, long *count) {
    //Miss
    return -1;
 }
+
 //A helper function that handles cache hit
 void cache_hit(entry_t cache[], char host[], char uri[], int sockfd, int index) {
    printf("Serving %s %s from cache\r\n", host, uri);
@@ -257,11 +258,6 @@ void evict_cache(entry_t cache[], int index) {
    cache[index].req_len = 0;
    cache[index].resp_len = 0;
    cache[index].count = 0;
-
-   /*
-   memset(cache[index].request, 0, sizeof(cache[index].request));
-   memset(cache[index].response, 0, sizeof(cache[index].response));
-   */
 
    //Mark it as not working it it has been kicked out 
    cache[index].valid = 0;
