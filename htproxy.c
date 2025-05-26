@@ -103,6 +103,10 @@ int main(int argc, char** argv) {
 
       //Read the request
       read_header(sockfd, request_buffer, &request_len, sizeof(request_buffer));
+      if (request_len == 0 || strstr(request_buffer, "\r\n\r\n") == NULL) {
+         close(sockfd);
+         continue;
+      }
 
       //Print the request tail
       print_tail(request_buffer, request_len);
@@ -148,15 +152,6 @@ int main(int argc, char** argv) {
             }
          }
 
-         /*
-         int hit = can_cache(cache, request_buffer, request_len, &use_counter);
-         //Haldle cache hit
-         if(hit >= 0) {
-            cache_hit(cache, host, uri, sockfd, hit);
-            continue;
-         }
-         */
-
          if (is_full(cache)) {
             int evict = find_empty_or_lru(cache);
             evict_cache(cache, evict);
@@ -182,13 +177,6 @@ int main(int argc, char** argv) {
          long content_len = extract_content_length(response_hdr);
          printf("Response body length %ld\r\n", content_len);
          fflush(stdout);
-
-         /*
-         if (hit >= 0 && stale_flag) {
-            printf("Evicting %s %s from cache\n", host, uri);
-            fflush(stdout);
-         }
-         */
 
          if (hit >= 0 && stale_flag) {
             if (content_len > RESPONSE_SIZE - hdr_len) {
@@ -417,17 +405,29 @@ int is_full(entry_t cache[]) {
 }
 
 //Read the header from client
-/*
+
 void read_header(int sockfd, char buf[], int *len, int max_len) {
    char c;
    *len = 0;
-   while (read(sockfd, &c, sizeof(c)) == 1) {
+   int newline_count = 0;
+
+   while(read(sockfd, &c, sizeof(c)) == 1) {
       if (*len >= max_len - 1) {
          fprintf(stderr, "Request too large\n");
          break;
       }
       buf[*len] = c;
       (*len)++;
+      if(c == '\n') {
+         newline_count++;
+      } else if(c == '\r') {
+         newline_count = 0;
+      }
+      if(newline_count >= 5) {
+         fprintf(stderr, "Too many newlines, no valid request\n");
+         break;
+      }
+
       //Loop until \r\n\r\n, indicating the end of header
       if (*len >= 4 &&
          buf[*len - 1] == '\n' &&
@@ -436,45 +436,24 @@ void read_header(int sockfd, char buf[], int *len, int max_len) {
          buf[*len - 4] == '\r') {
          break;
       }
+      
    }
    buf[*len] = '\0'; 
 }
-*/
 
-void read_header(int sockfd, char buf[], int *len, int max_len) {
-    char c;
-    ssize_t n;
- 
-    while ((n = read(sockfd, &c, 1)) == 1) {
-        if (c != '\r' && c != '\n') {
-            buf[0] = c;
-            *len = 1;
-            break;
-        }
-    }
-    if (n != 1) {
-        *len = 0;
-        buf[0] = '\0';
-        return;
-    }
-
-    while (*len < max_len - 1 && read(sockfd, &c, 1) == 1) {
-        buf[(*len)++] = c;
-        if (*len >= 4 &&
-            buf[*len - 1] == '\n' &&
-            buf[*len - 2] == '\r' &&
-            buf[*len - 3] == '\n' &&
-            buf[*len - 4] == '\r') {
-            break;
-        }
-    }
-    buf[*len] = '\0';
-}
 
 
 //Print tail information from header
 void print_tail(char request[], int len) {
+   //Defensive return for malformed request
+   if (len < 4){
+      return;
+   }
    int lastline_idx = find_lastline_index(request, len);
+   if (lastline_idx < 0 || lastline_idx >= len - 4){
+      return;
+   }
+
    printf("Request tail ");
    fflush(stdout);
    for (int i = lastline_idx; i < len - 4; i++) {
@@ -612,7 +591,7 @@ int create_listening_socket(char* port) {
    struct addrinfo hints, *res, *rp;
 
    memset(&hints, 0, sizeof(hints));
-   hints.ai_family = AF_UNSPEC;
+   hints.ai_family = AF_INET6;
    hints.ai_socktype = SOCK_STREAM;
    hints.ai_flags = AI_PASSIVE;
 
