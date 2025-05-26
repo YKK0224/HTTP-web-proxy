@@ -33,6 +33,7 @@ typedef struct {
   time_t timestamp;  //time when it got into the cache
   int    max_age;    //From cache-control
   int    valid; 
+  
 
 } entry_t;
 
