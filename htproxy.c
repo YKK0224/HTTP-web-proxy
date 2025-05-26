@@ -137,10 +137,7 @@ int main(int argc, char** argv) {
                stale_flag = 1;
             } else {
                //Serve from cache
-               printf("Serving %s %s from cache\n", host, uri);
-               fflush(stdout);
-               write(sockfd, cache[hit].response, cache[hit].resp_len);
-               close(sockfd);
+               cache_hit(cache, host, uri, sockfd, hit);
                goto next_request;
 
             }
@@ -160,6 +157,7 @@ int main(int argc, char** argv) {
          //Create the socet to connect to server and acquire response
          int server_sockfd = create_client_socket(host, SERVER_PORT);
          if(server_sockfd < 0) {
+            close(server_sockfd);
             close(sockfd);
             continue;
          }
@@ -198,8 +196,9 @@ int main(int argc, char** argv) {
 
       int server_sockfd = create_client_socket(host, SERVER_PORT);
       if(server_sockfd < 0) {
-            close(sockfd);
-            continue;
+         close(server_sockfd);
+         close(sockfd);
+         continue;
       }
       write(server_sockfd, request_buffer, request_len);
 
@@ -600,7 +599,7 @@ int create_listening_socket(char* port) {
    s = getaddrinfo(NULL, port, &hints, &res);
    if (s != 0) {
       fprintf(stderr, "getaddrinfo: %s\n", gai_strerror(s));
-      return -1;
+      exit(1);
    }
 
    for(rp = res; rp != NULL; rp = rp->ai_next) {
