@@ -417,6 +417,7 @@ int is_full(entry_t cache[]) {
 }
 
 //Read the header from client
+/*
 void read_header(int sockfd, char buf[], int *len, int max_len) {
    char c;
    *len = 0;
@@ -438,6 +439,30 @@ void read_header(int sockfd, char buf[], int *len, int max_len) {
    }
    buf[*len] = '\0'; 
 }
+*/
+
+void read_header(int sockfd, char buf[], int *len, int max_len) {
+    char c;
+    *len = 0;
+
+    while (read(sockfd, &c, 1) == 1 && (c == '\r' || c == '\n')) { }
+    if (*len < max_len - 1) {
+        buf[(*len)++] = c;
+    }
+
+    while (*len < max_len - 1 && read(sockfd, &c, 1) == 1) {
+        buf[(*len)++] = c;
+        if (*len >= 4 &&
+            buf[*len - 1] == '\n' &&
+            buf[*len - 2] == '\r' &&
+            buf[*len - 3] == '\n' &&
+            buf[*len - 4] == '\r') {
+            break;
+        }
+    }
+    buf[*len] = '\0';
+}
+
 
 //Print tail information from header
 void print_tail(char request[], int len) {
@@ -585,16 +610,26 @@ int create_listening_socket(char* port) {
 
    s = getaddrinfo(NULL, port, &hints, &res);
    if (s != 0) {
+      fprintf(stderr, "getaddrinfo: %s\n", gai_strerror(s));
       exit(1);
    }
 
    for(rp = res; rp != NULL; rp = rp->ai_next) {
       sockfd = socket(rp->ai_family, rp->ai_socktype, rp->ai_protocol);
 
+      if (sockfd < 0) {
+         continue;
+      }
+
       if(setsockopt(sockfd, SOL_SOCKET, SO_REUSEADDR, &re, sizeof(int)) < 0) {
          perror("setsockopt");
          exit(EXIT_FAILURE);
       }
+
+      if (rp->ai_family == AF_INET6) {
+            int off = 0;
+            setsockopt(sockfd, IPPROTO_IPV6, IPV6_V6ONLY, &off, sizeof(off));
+        }
 
       if(bind(sockfd, rp->ai_addr, rp->ai_addrlen) == 0) {
          break;
