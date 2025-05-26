@@ -471,6 +471,7 @@ void clean_host(char *host) {
    }
 }
 
+
 //extract the host information from header
 int extract_host(char request[], char host[]) {
    char *end_of_headers = strstr(request, "\r\n\r\n");
