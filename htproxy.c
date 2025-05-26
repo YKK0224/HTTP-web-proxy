@@ -443,11 +443,19 @@ void read_header(int sockfd, char buf[], int *len, int max_len) {
 
 void read_header(int sockfd, char buf[], int *len, int max_len) {
     char c;
-    *len = 0;
-
-    while (read(sockfd, &c, 1) == 1 && (c == '\r' || c == '\n')) { }
-    if (*len < max_len - 1) {
-        buf[(*len)++] = c;
+    ssize_t n;
+ 
+    while ((n = read(sockfd, &c, 1)) == 1) {
+        if (c != '\r' && c != '\n') {
+            buf[0] = c;
+            *len = 1;
+            break;
+        }
+    }
+    if (n != 1) {
+        *len = 0;
+        buf[0] = '\0';
+        return;
     }
 
     while (*len < max_len - 1 && read(sockfd, &c, 1) == 1) {
@@ -604,7 +612,7 @@ int create_listening_socket(char* port) {
    struct addrinfo hints, *res, *rp;
 
    memset(&hints, 0, sizeof(hints));
-   hints.ai_family = AF_INET6;
+   hints.ai_family = AF_UNSPEC;
    hints.ai_socktype = SOCK_STREAM;
    hints.ai_flags = AI_PASSIVE;
 
