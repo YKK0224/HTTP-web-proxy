@@ -138,7 +138,7 @@ int main(int argc, char** argv) {
             } else {
                //Serve from cache
                cache_hit(cache, host, uri, sockfd, hit);
-               goto next_request;
+               //goto next_request;
 
             }
          }
@@ -214,8 +214,8 @@ int main(int argc, char** argv) {
       close(server_sockfd);
       close(sockfd);
    
-   next_request:
-      ;
+   //next_request:
+      //;
    }
    return 0;
 }
